@@ -4,6 +4,9 @@ import { road, PLOT_X, PLOT_Y } from './terrain';
 import { Kit } from './kit';
 import { fence } from './roads';
 
+/** Building footprints in pixels (x, y, radius); trees keep out of these. */
+export const footprints: [number, number, number][] = [];
+
 const ROOF: Record<string, string> = { orange: '#d5572b', red: '#bf3b2c', blue: '#4a74a8', brown: '#8d7263' };
 
 /** Slide a building off the road if its footprint would overlap. */
@@ -14,6 +17,7 @@ export function clearSpot(px: number, py: number, half: number): [number, number
     const gx = road.sample(px + 3, py) - road.sample(px - 3, py), gy = road.sample(px, py + 3) - road.sample(px, py - 3), L = Math.hypot(gx, gy) || 1;
     px += (gx / L) * Math.min(3, (need - d) / S + 0.4); py += (gy / L) * Math.min(3, (need - d) / S + 0.4);
   }
+  footprints.push([px, py, (half * 1.25) / S + 2]);
   return [px, py];
 }
 
@@ -49,7 +53,16 @@ export function house(k: Kit, o: HouseOpt) {
 }
 
 export function buildVillage(k: Kit) {
-  for (const [x, y, roof, type] of map.village) k.at(wx(x), GROUND, wz(y), 0, () => type ? house(k, { roof, alongX: true, w: 21, d: 14, r: 5.2, chimney: roof === 'red' }) : house(k, { roof, chimney: roof === 'orange' }));
+  const R = rng(41), roofs = ['red', 'blue', 'brown', 'orange'];
+  for (const [x, y, roof, type] of map.village) {
+    k.at(wx(x), GROUND, wz(y), 0, () => type ? house(k, { roof, alongX: true, w: 27, d: 17, h: 5, r: 6.6, chimney: roof === 'red' }) : house(k, { roof, w: 23, d: 19, h: 5, r: 8.4, chimney: roof === 'orange' }));
+    footprints.push([x, y, 12]);
+    // A smaller cottage and a store shed share each plot.
+    const [x0, x1] = PLOT_X.find(p => x > p[0] && x < p[1])!, side = x > (x0 + x1) / 2 ? -1 : 1, cx = side > 0 ? x1 - 13 : x0 + 13, cy = y + 24 + R() * 5, row = PLOT_Y.find(p => y > p[0] && y < p[1])!;
+    if (cy < row[1] - 9) { k.at(wx(cx), GROUND, wz(cy), side > 0 ? -Math.PI / 2 : Math.PI / 2, () => house(k, { roof: roofs[(R() * 4) | 0], w: 15, d: 12.5, h: 4.2, r: 5, wall: ['#ead9b8', '#dcc6a2', '#efe4cd'][(R() * 3) | 0] })); footprints.push([cx, cy, 9]); }
+    const sx = side > 0 ? x0 + 10 : x1 - 10, sy = Math.min(y + 26, row[1] - 9);
+    k.at(wx(sx), GROUND, wz(sy), side > 0 ? 0.1 : -0.1, () => { k.box(8, 4, 7, 0, 0, 0, '#a1764f'); k.gable(8, 7, 2.6, 0, 4, 0, '#7d6a5c', true, 0.7, '#a1764f'); k.box(2.6, 3, 0.2, 0, 0, 3.55, '#5f4129', { solid: false }); k.cyl(0.9, 0.9, 1.7, 5.4, 0, 1.6, '#80573a', 10); k.box(2.4, 1.2, 1.4, 5.8, 0, -1.6, '#b98b54'); }); footprints.push([sx, sy, 6]);
+  }
   for (const [x0, x1] of PLOT_X) for (const [y0, y1] of PLOT_Y) {
     const c = (x0 + x1) / 2, i = 2;
     fence(k, [[c - 7, y1 - i], [x0 + i, y1 - i], [x0 + i, y0 + i], [c - 7, y0 + i]]); fence(k, [[c + 7, y0 + i], [x1 - i, y0 + i], [x1 - i, y1 - i], [c + 7, y1 - i]]);
@@ -87,7 +100,7 @@ export function buildCities(k: Kit) {
   const R = rng(23);
   for (const [x, y, w, d, h, kind] of map.abuja) {
     const W = w * S * 0.82, D = d * S * 0.82, [px, py] = clearSpot(x, y, Math.hypot(W, D) * 0.44);
-    k.at(wx(px), GROUND, wz(py), Math.atan2(px - 903, py - 733) + (py < 733 ? Math.PI : 0) * 0, () => tower(k, W, D, h, kind, R));
+    k.at(wx(px), GROUND, wz(py), Math.atan2(px - 903, py - 733), () => tower(k, W, D, h, kind, R));
   }
   for (const [x, y, w, d, h, kind] of map.lagos) {
     const W = w * S * 0.86, D = d * S * 0.86, [px, py] = clearSpot(x, y, Math.max(W, D) * 0.6);

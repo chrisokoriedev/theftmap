@@ -28,6 +28,9 @@ function stripTexture(kind: 'road' | 'plain' | 'planks' | 'runway') {
 /** Centreline samples of every road, used to put cars back on tarmac. */
 export const roadPoints: { x: number; z: number; ry: number }[] = [];
 
+/** Every drivable line with heights, for the traffic graph. */
+export const roadLines: { pts: [number, number, number][]; closed: boolean; w: number }[] = [];
+
 type Strip = { pos: number[]; uv: number[]; idx: number[] };
 const strip = (): Strip => ({ pos: [], uv: [], idx: [] });
 
@@ -59,7 +62,7 @@ function stripMesh(s: Strip, tex: THREE.Texture, lift: number) {
 export function buildRoads(kit: Kit): THREE.Group {
   const g = new THREE.Group(), road = strip(), patch = strip(), run = strip(), walk = strip(), deckRoad = strip(), deckWood = strip();
   const ground = (x: number, z: number) => Math.max(heightAt(x, z), GROUND) + 0.07;
-  for (const r of map.roads) { const l = roadLine(r); ribbon(road, l.pts, l.closed, r.w, ground, 13, true); }
+  for (const r of map.roads) { const l = roadLine(r); ribbon(road, l.pts, l.closed, r.w, ground, 13, true); roadLines.push({ pts: l.pts.map(p => [wx(p[0]), ground(wx(p[0]), wz(p[1])), wz(p[1])]), closed: l.closed, w: r.w }); }
   // Plain tarmac over junctions hides crossing lane lines.
   for (const [x, y, k] of [[873, 530, 9], [893, 655, 9], [867, 892, 9], [885, 804, 8], [740, 733, 8], [818, 731, 8], [968, 730, 8], [1066, 733, 8], [883, 571, 9], [855, 1110, 10], [500, 1718, 9], [583, 1585, 9], [50, 1787, 8], [838, 1146, 8], [620, 1534, 8], [650, 1535, 6]] as number[][])
     ribbon(patch, [[x - k, y], [x, y], [x + k, y]], false, k * 2 * S * 0.62, ground, 13);
@@ -85,6 +88,7 @@ function bridge(kit: Kit, b: any, deck: Strip) {
   const s = strip(); ribbon(s, pts, false, w, (_x, _z, t) => y(t), 11, b.style === 'cable' || b.style === 'flat');
   const base = deck.pos.length / 3; for (const v of s.pos) deck.pos.push(v); for (const v of s.uv) deck.uv.push(v); for (const i of s.idx) deck.idx.push(i + base);
   solidMesh(new Float32Array(s.pos), new Uint32Array(s.idx), 1);
+  if (w > 9) roadLines.push({ pts: pts.map((_, i) => [(s.pos[i * 6] + s.pos[i * 6 + 3]) / 2, s.pos[i * 6 + 1], (s.pos[i * 6 + 2] + s.pos[i * 6 + 5]) / 2]), closed: false, w });
 
   const n = pts.length, L = (i: number, k: number): [number, number, number] => [s.pos[(i * 2 + k) * 3], s.pos[(i * 2 + k) * 3 + 1], s.pos[(i * 2 + k) * 3 + 2]];
   const wood = b.style === 'wood', stone = b.style === 'stone', edge = wood ? '#6e4a2f' : stone ? '#9a8c78' : '#b9b3a8', th = b.style === 'cable' ? 2.2 : 1.3;

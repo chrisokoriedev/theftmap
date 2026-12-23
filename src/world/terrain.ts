@@ -219,7 +219,7 @@ export function waterMesh(): THREE.Mesh {
   const d = new Uint8Array(FW * FH);
   for (let i = 0; i < d.length; i++) d[i] = clamp(-coast.d[i] * 2 + 20, 0, 255);
   const tex = new THREE.DataTexture(d, FW, FH, THREE.RedFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
-  const mat = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#9fb8c4', shininess: 90, transparent: true });
+  const mat = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#9fb8c4', shininess: 160, transparent: true });
   mat.onBeforeCompile = s => {
     s.uniforms.shore = { value: tex }; s.uniforms.uT = waterTime;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(position,1.)).xyz;');
@@ -246,6 +246,7 @@ export function waterMesh(): THREE.Mesh {
       wc = mix(wc, vec3(0.86,0.94,0.96), clamp(line*0.65 + edge*0.55, 0.0, 0.9));
       diffuseColor.rgb = wc;
       diffuseColor.a = mix(0.62, 1.0, smoothstep(0.0, 22.0, dist));`)
+      .replace('#include <specularmap_fragment>', 'float specularStrength = 0.42 - 0.4*smoothstep(30.0, 600.0, far_);')
       .replace('#include <normal_fragment_maps>', `
       { vec2 e = vec2(0.6, 0.0); float h0 = wave(vW.xz);
         vec3 nn = normalize(vec3(h0 - wave(vW.xz+e.xy), 0.55, h0 - wave(vW.xz+e.yx)));

@@ -1,0 +1,40 @@
+:root { --ink: #1c2b33; --paper: #f7f0df; --line: rgba(28, 43, 51, .16); --sun: #e7a52c; --sea: #245f86; font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; color: var(--ink); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #2b6a93; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+#ui button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.card { background: var(--paper); border-radius: 12px; box-shadow: 0 2px 0 rgba(28, 43, 51, .28), 0 10px 26px rgba(10, 30, 45, .22); }
+.modes { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; padding: 5px; gap: 4px; }
+.modes button { display: flex; align-items: center; gap: 9px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 15px; white-space: nowrap; }
+#ui .modes button:hover { background: rgba(28, 43, 51, .08); }
+#ui .modes button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+kbd { font: 600 12px/1 inherit; font-family: inherit; min-width: 20px; padding: 4px 6px; text-align: center; border-radius: 5px; background: rgba(28, 43, 51, .1); display: inline-block; }
+.modes button[aria-pressed='true'] kbd { background: rgba(247, 240, 223, .2); }
+.where { position: absolute; left: 20px; top: 18px; color: #fff; text-shadow: 0 1px 2px rgba(10, 30, 45, .7), 0 2px 14px rgba(10, 30, 45, .55); }
+.where b { display: block; font-size: 26px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+.where span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.keys { position: absolute; left: 20px; bottom: 20px; padding: 13px 15px; display: grid; grid-template-columns: auto auto; gap: 7px 12px; font-size: 13.5px; align-items: center; }
+.keys div { text-align: right; white-space: nowrap; }
+.mini { position: absolute; right: 20px; bottom: 20px; padding: 5px; line-height: 0; }
+#ui .mini { pointer-events: auto; }
+.mini canvas { width: 168px; height: 200px; border-radius: 8px; display: block; }
+.mini:hover { transform: translateY(-1px); }
+.mini small { position: absolute; left: 12px; top: 12px; line-height: 1.2; font-size: 12px; font-weight: 600; padding: 4px 7px; border-radius: 5px; background: var(--paper); }
+.toast { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); padding: 11px 17px; font-weight: 600; font-size: 15px; opacity: 0; transition: opacity .25s; }
+.toast.on { opacity: 1; }
+.atlas { position: absolute; inset: 0; display: none; place-items: center; background: rgba(14, 40, 58, .72); pointer-events: auto; }
+.atlas.on { display: grid; }
+.sheet { position: relative; height: min(94vh, calc(94vw / .7466)); aspect-ratio: 1493 / 2000; padding: 8px; }
+.sheet canvas { width: 100%; height: 100%; border-radius: 6px; display: block; cursor: crosshair; }
+.pin { position: absolute; transform: translate(-50%, -50%); padding: 5px 10px; border-radius: 7px; background: var(--paper) !important; font-size: 13px !important; font-weight: 650; white-space: nowrap; box-shadow: 0 1px 0 rgba(28, 43, 51, .35), 0 3px 10px rgba(10, 30, 45, .35); }
+.pin:hover { background: var(--sun) !important; }
+.close { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; border-radius: 9px; background: var(--ink) !important; color: var(--paper) !important; font-size: 20px !important; }
+.load { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; background: #245f86; color: var(--paper); transition: opacity .6s; }
+.load.off { opacity: 0; }
+.load b { font-size: 44px; letter-spacing: -.02em; }
+.load i { display: block; width: 260px; height: 6px; border-radius: 3px; background: rgba(247, 240, 223, .22); overflow: hidden; }
+.load i::after { content: ''; display: block; height: 100%; width: var(--p, 4%); background: var(--sun); transition: width .25s; }
+@media (max-width: 860px) { .keys { display: none; } .mini canvas { width: 96px; height: 114px; } .mini small { display: none; } .modes button { padding: 10px 12px; } .modes kbd { display: none; } .pin { font-size: 11px !important; padding: 3px 6px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

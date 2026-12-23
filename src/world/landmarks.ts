@@ -3,36 +3,49 @@ import * as THREE from 'three';
 import { map, S, wx, wz, GROUND, rng, noise, fbm, smoothstep } from './geo';
 import { heightAt } from './terrain';
 import { solidMesh } from './physics';
-import { Kit, rgb } from './kit';
+import { Kit } from './kit';
 import { house } from './buildings';
 
 type P3 = [number, number, number];
 
 export function zumaRock(): THREE.Mesh {
-  const seg = 180, rings = 64, pos: number[] = [], col: number[] = [], idx: number[] = [], H = 205;
-  const cx = wx(750), cz = wz(292), RX = 112 * S, RZ = 92 * S;
-  const c = new THREE.Color(), dark = new THREE.Color('#4b3f38'), mid = new THREE.Color('#7d6a5a'), pale = new THREE.Color('#b09a83'), moss = new THREE.Color('#7f9048');
+  const seg = 220, rings = 72, pos: number[] = [], idx: number[] = [], H = 160;
+  const cx = wx(750), cz = wz(292), RX = 108 * S, RZ = 90 * S;
   for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) {
-    const t = (i / rings) * Math.PI / 2, a = ((j % seg) / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-    const wob = 1 + 0.14 * (fbm(ca * 1.4 + 5, sa * 1.4 + 5, 3) - 0.5) * 2, up = Math.pow(Math.sin(t), 0.72);
-    const flute = noise(ca * 9 + 20, sa * 9 + 20) * 0.6 + noise(ca * 21 + 40, sa * 21 + up * 1.4) * 0.4;
-    const face = smoothstep(0.02, 0.25, up) * (1 - smoothstep(0.8, 1, up));
-    const r = Math.pow(Math.cos(t), 0.42) * wob * (1 - 0.085 * face * flute) * (1.1 - 0.13 * up);
-    const y = H * up * (0.94 + 0.1 * noise(ca * r * 2 + 7, sa * r * 2 + 3));
-    pos.push(cx + ca * r * RX, GROUND - 3 + y, cz + sa * r * RZ);
-    const s = noise(ca * 17 + 60, sa * 17 + 60 + up * 0.7);
-    c.copy(dark).lerp(mid, smoothstep(0.25, 0.7, s)).lerp(pale, smoothstep(0.66, 0.92, s) * 0.7 * face);
-    // The pale "face" on the side that looks down the Abuja road.
-    const u = ((a - 0.95 + Math.PI * 3) % (Math.PI * 2)) - Math.PI, bl = (x: number, yy: number, rx: number, ry: number) => Math.exp(-(((u - x) / rx) ** 2 + ((up - yy) / ry) ** 2) * 1.6);
-    c.lerp(pale, Math.min(1, bl(0, 0.52, 0.3, 0.3)) * 0.75).lerp(dark, Math.min(1, bl(-0.11, 0.62, 0.055, 0.05) + bl(0.11, 0.62, 0.055, 0.05) + bl(0, 0.36, 0.12, 0.032)));
-    c.lerp(moss, smoothstep(0.9, 0.99, up) * 0.85).multiplyScalar(0.72 + 0.32 * up);
-    col.push(c.r, c.g, c.b);
+    const t = (i / rings) * Math.PI / 2, a = ((j % seg) / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), up = Math.pow(Math.sin(t), 0.78);
+    const bulge = 1 + 0.26 * (fbm(ca * 1.7 + 5 + up * 0.5, sa * 1.7 + 5, 3) - 0.5) * 2, wall = smoothstep(0.03, 0.3, up) * (1 - smoothstep(0.82, 1, up));
+    const crag = (fbm(ca * 6 + 20, sa * 6 + 20 + up * 2.2, 3) - 0.5) * 0.11 + (noise(ca * 19 + 40, sa * 19 + 40 + up * 0.8) - 0.5) * 0.045;
+    const r = Math.pow(Math.cos(t), 0.5) * bulge * (1 + wall * crag) * (1.1 - 0.12 * up), x = ca * r * RX, z = sa * r * RZ;
+    pos.push(cx + x, GROUND - 3 + H * up * (0.9 + 0.2 * fbm(x * 0.009 + 7, z * 0.009 + 3, 3)) + x * 0.045 * up, cz + z);
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + 1, d = a + seg + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   solidMesh(new Float32Array(pos), new Uint32Array(idx));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true;
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; varying vec3 vN2;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvP = position - vec3(${cx.toFixed(1)}, 0., ${cz.toFixed(1)}); vN2 = normal;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vP; varying vec3 vN2;
+      float zh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); }
+      float zn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(zh(i),zh(i+vec2(1,0)),f.x),mix(zh(i+vec2(0,1)),zh(i+vec2(1,1)),f.x),f.y); }
+      float blob(vec2 p, vec2 c, vec2 r){ vec2 q=(p-c)/r; return exp(-dot(q,q)*1.7); }`)
+      .replace('#include <color_fragment>', `
+      float an = atan(vP.z*1.2, vP.x), arc = an*150.0;
+      float streak = zn(vec2(arc*0.085, vP.y*0.006))*0.55 + zn(vec2(arc*0.3, vP.y*0.018))*0.3 + zn(vec2(arc*1.1, vP.y*0.09))*0.15;
+      float grain = zn(vP.xz*0.5 + vP.y*0.4)*0.5 + zn(vP.xy*1.7)*0.5;
+      vec3 c = mix(vec3(0.115,0.088,0.072), vec3(0.30,0.235,0.185), smoothstep(0.3, 0.62, streak));
+      c = mix(c, vec3(0.50,0.41,0.33), smoothstep(0.6, 0.82, streak)*0.7);
+      // The pale "face" that looks south over the road to the city.
+      vec2 fp = vec2(an - 1.15, vP.y/150.0);
+      c = mix(c, vec3(0.44,0.36,0.29), blob(fp, vec2(0.,.50), vec2(.30,.30))*0.62);
+      float feat = blob(fp, vec2(-.115,.60), vec2(.055,.036)) + blob(fp, vec2(.115,.605), vec2(.055,.036)) + blob(fp, vec2(.01,.355), vec2(.115,.022)) + blob(fp, vec2(.02,.47), vec2(.028,.05))*0.55;
+      c = mix(c, vec3(0.085,0.065,0.055), clamp(feat,0.,1.)*0.85);
+      c *= 0.78 + 0.44*grain;
+      c = mix(c, mix(vec3(0.20,0.26,0.07), vec3(0.31,0.36,0.12), grain), smoothstep(0.72, 0.93, normalize(vN2).y)*smoothstep(80.,120.,vP.y));
+      diffuseColor.rgb = c;`);
+  };
+  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true;
   return m;
 }
 
@@ -85,7 +98,7 @@ export function stadiums(k: Kit): THREE.Group {
     const RX = st.r[0] * S, RZ = st.r[1] * S, H = st.h, inner = 0.6, N = 12, seg = 96, wide = RX > RZ;
     k.at(wx(st.at[0]), GROUND, wz(st.at[1]), st.rot, () => {
       const at = (r: number, a: number, y: number): P3 => { const e = 0.62, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** e * RX * r, y, Math.sign(s) * Math.abs(s) ** e * RZ * r]; };
-      const gate = (i: number) => { const q = (i + seg / 8) % (seg / 4); return Math.abs(((i + seg) % (seg / 4))) < 1.5 || ((i + seg) % (seg / 4)) >= seg / 4 - 1 ? true : (void q, false); };
+      const gate = (i: number) => { const q = (i + seg) % (seg / 4); return q < 2 || q >= seg / 4 - 1; }; // four tunnels
       const tris: P3[] = [], stepY = (n: number) => 1.6 + (H * 0.72 * n) / N, stepR = (n: number) => inner + ((0.97 - inner) * n) / N;
       const seat = ['#b5382f', '#c4473a', '#a8332c'], alt = ['#2f5f9e', '#3a6cad', '#2a558f'];
       for (let i = 0; i < seg; i++) {
@@ -189,7 +202,7 @@ export function rowboat(k: Kit) { hull(k, 8, 2.8, 1.1, '#8f5a2e', '#b98350'); k.
 export function harbours(k: Kit) {
   const R = rng(31), Y = GROUND;
   // Crane pier below the freight yard.
-  k.at(wx(934), 0, wz(1408), 0.16, () => deck(k, 20, 118, Y)); k.at(wx(948), 0, wz(1464), 0, () => { deck(k, 176, 40, Y); for (const s of [-1, 1]) k.at(s * 62, Y, 0, s * 0.95 + Math.PI * 0, () => wharfCrane(k, 22, 42)); });
+  k.at(wx(934), 0, wz(1408), 0.16, () => deck(k, 20, 118, Y)); k.at(wx(948), 0, wz(1464), 0, () => { deck(k, 176, 40, Y); for (const s of [-1, 1]) k.at(s * 62, Y, 0, s * 0.95, () => wharfCrane(k, 22, 42)); });
   // West jetties and yacht dock.
   for (const y of [644, 667, 690, 714, 738, 989, 1014, 1038, 1062, 1086, 1110]) k.at(wx(118), 0, wz(y), 0, () => deck(k, 60, 8, 2.2));
   k.at(wx(108), 0, wz(843), 0, () => deck(k, 84, 24, 2.6)); k.at(wx(70), 0, wz(843), 0, () => deck(k, 26, 82, 2.6));
@@ -216,7 +229,7 @@ export function resort(k: Kit) {
     k.at(wx(x), 0, wz(y), ry, () => { deck(k, 38, 34, GROUND); k.at(0, GROUND, -3, 0, () => house(k, { roof, w: 20, d: 16, r: 7, chimney: false, wall: '#efe3cb' })); for (const s of [-1, 1]) { k.bar([s * 18.6, GROUND, 16.5], [s * 18.6, GROUND + 1.2, 16.5], 0.3, '#6b4627'); k.bar([s * 18.6, GROUND + 1.1, 16.5], [s * 18.6, GROUND + 1.1, -16.5], 0.2, '#8a5a33'); } k.bar([-18.6, GROUND + 1.1, 16.5], [18.6, GROUND + 1.1, 16.5], 0.2, '#8a5a33'); });
     const ax = wx(x), az = wz(y), bx = wx(ox), bz = wz(oy), L = Math.hypot(bx - ax, bz - az); k.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => k.box(5, 0.5, L, 0, GROUND - 0.55, 0, '#b07b45'));
   }
-  for (const [x, y, ry, ox] of [[962, 512, 0.75, 0], [1140, 517, -0.9, 0]]) { void ox; k.at(wx(x), 0, wz(y), ry, () => deck(k, 46, 11, GROUND)); }
+  for (const [x, y, ry] of [[962, 512, 0.75], [1140, 517, -0.9]]) k.at(wx(x), 0, wz(y), ry, () => deck(k, 46, 11, GROUND));
   // Floating container village.
   const cell = [[1014, 435, 4], [1040, 433, -1], [1066, 432, -1], [1091, 436, 4], [1117, 434, 5], [983, 467, 0], [997, 480, 0], [1014, 460, -1], [1014, 481, 0], [1039, 460, 3], [1039, 482, 3], [1066, 460, 4], [1066, 482, 3], [1091, 457, 0], [1091, 480, 0], [1117, 455, 0], [1114, 478, -1], [1014, 505, 4], [1039, 504, 0], [1066, 505, 3], [1091, 506, 4], [1117, 504, 0], [1122, 404, 0]];
   for (const [x, y, c] of cell) k.at(wx(x), 0, wz(y), 0, () => { k.box(29, 1.2, 27, 0, 0.1, 0, '#6d5a4b'); if (c < 0) { k.box(24, 1.2, 22, 0, 1.2, 0, '#6fa03d'); for (const [a, b, r] of [[0, 0, 7], [6, 4, 5], [-6, 3, 5]]) k.geo(new THREE.IcosahedronGeometry(r, 2), a, 6, b, '#5f9a35'); } else { const col = BOXES[c]; for (let i = 0; i < 2; i++) k.box(24, 5.2, 10, 0, 1.3, i * 11 - 5.5, col, { roof: '#' + new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.25).getHexString() }); for (const dx of [-7, 0, 7]) k.box(3, 2.4, 0.3, dx, 3, 10.8, '#e9f2f5', { solid: false }); if (R() < 0.5) k.box(24, 5, 10, 0, 6.5, -5.5, BOXES[(R() * 6) | 0]); } });
@@ -242,4 +255,3 @@ export function boats(mat: THREE.Material): { group: THREE.Group; list: Boat[] }
   add(k => cargoShip(k, R), 1062, 1932, 0, Math.PI / 2); add(k => cargoShip(k, R), 1212, 1912, 0, Math.PI / 2); add(k => cargoShip(k, R), 1325, 1866, 0, 2.5);
   return { group, list };
 }
-void rgb;
