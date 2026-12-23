@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { map, S, wx, wz, GROUND, rng, noise, fbm, smoothstep } from './geo';
 import { heightAt } from './terrain';
-import { solidMesh } from './physics';
+import { solidMesh, collect } from './physics';
+import { site, Theme } from './sites';
 import { Kit } from './kit';
 import { house } from './buildings';
 
@@ -132,6 +133,9 @@ export function stadiums(k: Kit): THREE.Group {
   return g;
 }
 
+/** Plain hall you can walk into, door on +z. */
+function hall(k: Kit, w: number, h: number, d: number, x: number, z: number, wall: string, theme: Theme, style = 1, name?: string) { k.at(x, 0, z, 0, () => { const cols = collect(() => k.box(w, h, d, 0, 0, 0, wall, { style })); site(k, { theme, name, w, d, h, style, wall, cols, hall: true, signY: 3.4 }); }); }
+
 function plane(k: Kit) {
   const w = '#f4f4f1', b = '#3f6fa5';
   k.geo(new THREE.CylinderGeometry(2.1, 2.1, 27, 18), 0, 4.4, 0, w, [Math.PI / 2, 0, 0]); k.geo(new THREE.SphereGeometry(2.1, 18, 12), 0, 4.4, 13.5, w, undefined, [1, 1, 2.1]); k.geo(new THREE.ConeGeometry(2.1, 9, 18), 0, 4.9, -18, w, [-Math.PI / 2 + 0.06, 0, 0]);
@@ -159,9 +163,8 @@ export function airport(k: Kit) {
       const y = (u: number, v: number) => 9 + 7 * Math.sin(Math.PI * v) + 1.6 * Math.abs(Math.sin(u * Math.PI * 2)), p = (a: number, b: number): P3 => [(a / n - 0.5) * L, y(a / n, b / 8), (0.5 - b / 8) * W];
       k.face([p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], '#f0dcc4'); k.face([p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)].map(q => [q[0], q[1] - 0.6, q[2]] as P3), '#c9ab8e');
     }
-    k.box(L - 10, 8.6, W - 14, 0, 0, -4, '#a8bccb', { style: 2 }); for (let i = 0; i <= 6; i++) for (const z of [-W / 2 + 1, W / 2 - 1]) { const x = (i / 6 - 0.5) * (L - 4); k.bar([x, 0, z], [x, 9.4, z], 0.8, '#6f6a68'); }
-    k.box(5, 4.4, 0.5, 0, 0, W / 2 - 10.7, '#27435e', { solid: false });
-  });
+    hall(k, L - 10, 8.6, W - 14, 0, -4, '#a8bccb', 'terminal', 2); for (let i = 0; i <= 6; i++) for (const z of [-W / 2 + 1, W / 2 - 1]) { const x = (i / 6 - 0.5) * (L - 4); k.bar([x, 0, z], [x, 9.4, z], 0.8, '#6f6a68'); }
+      });
   for (const [x, y, r] of [[935, 1132, 1.2], [1095, 1184, 1.35], [1193, 1160, 1.15]]) k.at(wx(x), GROUND, wz(y), r, () => plane(k));
   k.at(wx(1180), GROUND, wz(1035), 0, () => { k.cyl(3, 4.4, 26, 0, 0, 0, '#d9cfc0', 16); k.cyl(7, 4.5, 4, 0, 26, 0, '#b9b0a3', 16, false); k.cyl(7.4, 6.6, 4.4, 0, 30, 0, '#49708c', 16, false); k.cyl(4, 7.8, 1.6, 0, 34.4, 0, '#e8dfd0', 16, false); });
   // Freight yard beside the apron.
@@ -215,11 +218,11 @@ export function harbours(k: Kit) {
 
 export function industry(k: Kit) {
   for (const [x, y, r] of map.tanks) k.at(wx(x), GROUND, wz(y), 0, () => { const q = r * S * 0.92, h = r > 15 ? q * 0.62 : q * 1.5; k.cyl(q, q, h, 0, 0, 0, '#eee6d8', 40, false); k.solidTris(ringWall(q, h)); k.cyl(q * 0.12, q * 1.01, q * 0.16, 0, h, 0, '#f8f2e6', 40, false); k.cyl(q + 0.5, q + 0.5, 0.7, 0, h - 0.7, 0, '#cfc5b4', 40, false); k.cyl(q + 1.6, q + 2, 0.4, 0, 0, 0, '#b9ad9d', 40, false); for (let i = 0; i < 9; i++) { const a = 0.6 + i * 0.09; k.box(1.6, 0.25, 1, Math.cos(a) * (q + 0.7), (h * (i + 1)) / 10, Math.sin(a) * (q + 0.7), '#8d8478', { ry: -a, solid: false }); } });
-  k.at(wx(1420), GROUND, wz(1578), 0, () => { k.box(66, 20, 34, 0, 0, 0, '#a89f95', { style: 1 }); k.box(50, 7, 24, -4, 20, 0, '#958b80'); for (const x of [-20, -3]) { k.cyl(3, 4.2, 62, x, 0, -24, '#7c7672', 18); for (const y of [44, 54]) k.cyl(3.5, 3.6, 2.6, x, y, -24, '#b5402f', 18, false); } });
-  k.at(wx(1425), GROUND, wz(1622), 0, () => { k.box(72, 11, 26, 0, 0, 0, '#c4bcb0', { style: 1 }); k.gable(72, 26, 5, 0, 11, 0, '#7b98b8', true); });
-  k.at(wx(1476), GROUND, wz(1602), 0, () => { k.box(34, 16, 74, 0, 0, 0, '#c4bcb0', { style: 1 }); k.gable(34, 74, 9, 0, 16, 0, '#6d8db4', false); });
-  k.at(wx(1366), GROUND, wz(1716), 0.62, () => { for (const x of [-27, 27]) { k.box(50, 15, 78, x, 0, 0, '#d6cdbd', { style: 1 }); k.gable(50, 78, 12, x, 15, 0, '#6d8db4', false, 1.5); for (const dx of [-12, 12]) k.box(11, 9, 0.6, x + dx, 0, 39.2, '#5f7f9f', { solid: false }); } });
-  k.at(wx(1440), GROUND, wz(1757), 0.62, () => { k.box(46, 13, 50, 0, 0, 0, '#cfc5b6', { style: 1 }); k.gable(46, 50, 10, 0, 13, 0, '#8e8780', false, 1.4); });
+  k.at(wx(1420), GROUND, wz(1578), 0, () => { hall(k, 66, 20, 34, 0, 0, '#a89f95', 'works'); k.box(50, 7, 24, -4, 20, 0, '#958b80'); for (const x of [-20, -3]) { k.cyl(3, 4.2, 62, x, 0, -24, '#7c7672', 18); for (const y of [44, 54]) k.cyl(3.5, 3.6, 2.6, x, y, -24, '#b5402f', 18, false); } });
+  k.at(wx(1425), GROUND, wz(1622), 0, () => { hall(k, 72, 11, 26, 0, 0, '#c4bcb0', 'works'); k.gable(72, 26, 5, 0, 11, 0, '#7b98b8', true); });
+  k.at(wx(1476), GROUND, wz(1602), 0, () => { hall(k, 34, 16, 74, 0, 0, '#c4bcb0', 'works'); k.gable(34, 74, 9, 0, 16, 0, '#6d8db4', false); });
+  k.at(wx(1366), GROUND, wz(1716), 0.62, () => { for (const x of [-27, 27]) { hall(k, 50, 15, 78, x, 0, '#d6cdbd', 'works'); k.gable(50, 78, 12, x, 15, 0, '#6d8db4', false, 1.5); for (const dx of [-12, 12]) k.box(11, 9, 0.6, x + dx, 0, 39.2, '#5f7f9f', { solid: false }); } });
+  k.at(wx(1440), GROUND, wz(1757), 0.62, () => { hall(k, 46, 13, 50, 0, 0, '#cfc5b6', 'works'); k.gable(46, 50, 10, 0, 13, 0, '#8e8780', false, 1.4); });
 }
 function ringWall(r: number, h: number): P3[] { const t: P3[] = [], n = 24; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, A: P3 = [Math.cos(a) * r, 0, Math.sin(a) * r], B: P3 = [Math.cos(b) * r, 0, Math.sin(b) * r], C: P3 = [B[0], h, B[2]], D: P3 = [A[0], h, A[2]]; t.push(A, B, C, A, C, D, D, C, [0, h, 0]); } return t; }
 

@@ -11,7 +11,7 @@ import { pull } from './walker';
 const REST = 0.41, HANG = 0.05, LOAD = 0.3; // spring length, axle height below the body centre, loaded spring length
 
 export class Car {
-  body; v: Vehicle; private ride: number; private vc; private model; private steer = 0; private roll = 0; private wet = 0; parked = true; speed = 0;
+  body; v: Vehicle; private ride: number; private vc; private model; private steer = 0; private roll = 0; private wet = 0; private loose = 0; parked = true; speed = 0;
   constructor(private scene: THREE.Scene, kind: string, tint: string, x: number, z: number, ry: number) {
     const v = (this.v = vehicles[kind]), k = v.mass / 1250; this.ride = HANG + LOAD + v.r;
     this.model = carObject(v, tint); for (const c of [...this.model.g.children]) c.position.y -= this.ride; scene.add(this.model.g);
@@ -33,6 +33,9 @@ export class Car {
   enter() { this.parked = false; this.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true); }
   leave() { this.parked = true; if (Math.abs(this.speed) < 1) this.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); }
 
+  /** Let a knocked vehicle slide freely for a moment before it settles. */
+  shove() { this.parked = true; this.loose = 2; }
+
   /** Returns true when the car had to be rescued from water. */
   update(dt: number, inp: Input | null): boolean {
     if (this.body.isFixed()) return false;
@@ -41,9 +44,9 @@ export class Car {
     this.steer += (turn * lerpSteer(v) - this.steer) * (1 - Math.exp(-dt * (turn ? 5 : 9)));
     const boost = inp?.down('ShiftLeft', 'ShiftRight') ? 1.5 : 1, braking = fwd !== 0 && this.speed * fwd < -1.5, top = fwd < 0 ? 12 : 46 * boost;
     const force = braking || !inp ? 0 : fwd * 5200 * boost * (this.v.mass / 1250) ** 0.85 * Math.max(0, 1 - v / top);
-    this.v.wheels.forEach((_, i) => { const front = i < 2; this.vc.setWheelSteering(i, front ? this.steer : 0); this.vc.setWheelEngineForce(i, front ? force * 0.4 : force * 0.6); this.vc.setWheelBrake(i, (this.v.mass / 1250) * (!inp ? 60 : braking ? 46 : hand && !front ? 70 : fwd === 0 ? 5 : 0)); this.vc.setWheelFrictionSlip(i, !front && hand && inp ? 0.9 : front ? 2.5 : 2.2); });
+    this.v.wheels.forEach((_, i) => { const front = i < 2; this.vc.setWheelSteering(i, front ? this.steer : 0); this.vc.setWheelEngineForce(i, front ? force * 0.4 : force * 0.6); this.vc.setWheelBrake(i, (this.v.mass / 1250) * (!inp ? (this.loose > 0 ? 6 : 60) : braking ? 46 : hand && !front ? 70 : fwd === 0 ? 5 : 0)); this.vc.setWheelFrictionSlip(i, !front && hand && inp ? 0.9 : front ? 2.5 : 2.2); });
     this.vc.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS); this.roll += (this.speed * dt) / this.v.r;
-    if (!inp && v < 0.3) { this.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); this.speed = 0; }
+    this.loose -= dt; if (!inp && v < 0.3 && this.loose < 0) { this.body.setBodyType(RAPIER.RigidBodyType.Fixed, true); this.speed = 0; }
     const t = this.body.translation(); this.wet = t.y < -0.7 ? this.wet + dt : 0;
     if (this.wet > 1.1 || t.y < -40) { this.toRoad(); return true; }
     return false;

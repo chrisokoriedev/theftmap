@@ -3,6 +3,8 @@ import { map, S, wx, wz, GROUND, rng } from './geo';
 import { road, PLOT_X, PLOT_Y } from './terrain';
 import { Kit } from './kit';
 import { fence } from './roads';
+import { collect } from './physics';
+import { site, Theme } from './sites';
 
 /** Building footprints in pixels (x, y, radius); trees keep out of these. */
 export const footprints: [number, number, number][] = [];
@@ -77,22 +79,27 @@ export function buildVillage(k: Kit) {
 }
 
 const BODY: Record<string, string> = { glass: '#8fabc2', grey: '#b9b1a7', cream: '#dfcdb2', brick: '#bd8b6e', red: '#ecdfc6', blue: '#e4dccb' };
+/** Lift housing and parapet, so every flat roof is a place you can stand. */
+function rooftop(k: Kit, w: number, d: number, y: number) { const z = -d / 2 + 2.6; for (const s of [-1, 1]) { k.box(w, 1, 0.3, 0, y, s * (d / 2 - 0.15), '#d8d0c2'); k.box(0.3, 1, d, s * (w / 2 - 0.15), y, 0, '#d8d0c2'); } k.box(4.6, 3.1, 3.4, 0, y, z, '#cfc6b8', { roof: '#8f867c' }); k.box(1.9, 2.3, 0.14, 0, y, z + 1.72, '#6f8390', { solid: false }); k.box(0.5, 0.18, 0.16, 0, y + 2.45, z + 1.74, '#f2b63a', { solid: false }); return { y, z }; }
+const themeOf = (kind: string, h: number, R: () => number): Theme => kind === 'glass' || (kind === 'grey' && h > 30) ? 'office' : h <= 20 ? (R() < 0.7 ? 'cafe' : 'office') : kind === 'cream' && h > 40 ? 'hotel' : 'home';
+
 export function tower(k: Kit, w: number, d: number, h: number, kind: string, R: () => number) {
   const c = BODY[kind], st = kind === 'glass' ? 2 : 1, dark = kind === 'glass' ? '#6d8aa3' : '#8f867c';
   k.box(w + 5, 0.35, d + 5, 0, -0.1, 0, '#c9c0ae');
   if (kind === 'red' || kind === 'blue') {
-    k.box(w, h * 0.72, d, 0, 0, 0, c, { style: 1 }); k.gable(w, d, h * 0.38, 0, h * 0.72, 0, ROOF[kind], w > d, 1, c);
+    const cols = collect(() => k.box(w, h * 0.72, d, 0, 0, 0, c, { style: 1 })); site(k, { theme: 'cafe', w, d, h: h * 0.72, style: 1, wall: c, cols, signY: 3.6 }); k.gable(w, d, h * 0.38, 0, h * 0.72, 0, ROOF[kind], w > d, 1, c);
     k.box(3, 3.2, 0.3, 0, 0.2, d / 2 + 0.05, '#6b4429', { solid: false }); return;
   }
   const top = h > 62;
   const h1 = top ? h * 0.78 : h;
-  k.box(w, h1, d, 0, 0, 0, c, { style: st, roof: '#cfc6b8' });
+  const cols = collect(() => k.box(w, h1, d, 0, 0, 0, c, { style: st, roof: '#cfc6b8' })); const ry = top ? h + 1.1 : h1 + 1;
   k.box(w + 1.2, 1.1, d + 1.2, 0, 4.6, 0, dark, { solid: false }); // canopy line above the shopfronts
-  k.box(w + 0.9, 1.4, d + 0.9, 0, h1 - 0.4, 0, dark, { solid: false, roof: '#cfc6b8' });
-  if (top) { k.box(w * 0.74, h - h1, d * 0.74, 0, h1 + 0.6, 0, c, { style: st, roof: '#cfc6b8' }); k.box(w * 0.78, 1.1, d * 0.78, 0, h, 0, dark, { solid: false, roof: '#cfc6b8' }); }
-  const y = top ? h + 1 : h1 + 1, q = top ? 0.5 : 0.8;
-  for (let i = 0; i < 3; i++) k.box(2 + R() * 3, 1.4 + R() * 2, 2 + R() * 3, (R() - 0.5) * w * q * 0.7, y, (R() - 0.5) * d * q * 0.7, '#a59d92', { solid: false });
-  if (h > 85) { k.cyl(0.25, 0.7, h * 0.2, 0, y, 0, '#8d8780', 6, false); }
+  k.box(w + 0.9, 1.4, d + 0.9, 0, h1 - 0.4, 0, dark, { roof: '#cfc6b8' });
+  if (top) { k.box(w * 0.74, h - h1, d * 0.74, 0, h1 + 0.6, 0, c, { style: st, roof: '#cfc6b8' }); k.box(w * 0.78, 1.1, d * 0.78, 0, h, 0, dark, { roof: '#cfc6b8' }); }
+  site(k, { theme: themeOf(kind, h, R), w, d, h: h1, style: st, wall: c, cols, roof: top ? rooftop(k, w * 0.78, d * 0.78, ry) : rooftop(k, w + 0.9, d + 0.9, ry) });
+  const y = ry, q = top ? 0.5 : 0.8;
+  for (let i = 0; i < 3; i++) k.box(2 + R() * 3, 1.4 + R() * 2, 2 + R() * 3, (i - 1) * w * q * 0.3, y, d * q * (0.12 + R() * 0.2), '#a59d92');
+  if (h > 85) { k.cyl(0.25, 0.7, h * 0.2, 0, y + 3, -(d * (top ? 0.78 : 1)) / 2 + 2.6, '#8d8780', 6, false); }
   k.box(4.4, 3.8, 0.5, 0, 0.2, d / 2 + 0.1, '#4a4440', { solid: false }); k.box(5.6, 0.4, 2.6, 0, 4.1, d / 2 + 1.2, dark, { solid: false });
 }
 
@@ -108,8 +115,8 @@ export function buildCities(k: Kit) {
   }
   // Curved glass tower, domed tower, courtyard block and market hall.
   const at = (px: number, py: number, ry: number, half: number, f: () => void) => { const [a, b] = clearSpot(px, py, half); k.at(wx(a), GROUND, wz(b), ry, f); };
-  at(662, 1664, -0.6, 21, () => { const n = 34; for (let i = 0; i < n; i++) { const t = i / n, w = 34 * Math.sqrt(1 - (t * 0.94) ** 2.6) + 3; k.box(w, 3.7, 22 - t * 6, (34 - w) * -0.22, i * 3.65, 0, i % 6 === 5 ? '#d9e4ea' : '#7fa9c9', { style: 2 }); } });
-  at(720, 1583, 0, 15, () => { k.cyl(13, 13, 44, 0, 0, 0, '#a9b9c4', 26); for (let i = 1; i < 11; i++) k.cyl(13.4, 13.4, 1.1, 0, i * 4, 0, '#5d7f9c', 26, false); k.cyl(10.5, 13.6, 4, 0, 44, 0, '#dcd2bf', 26, false); k.cyl(8, 8, 6, 0, 48, 0, '#8ba4b5', 22, false); k.cyl(0.4, 8.4, 5, 0, 54, 0, '#cbbfa9', 22, false); });
-  at(492, 1658, 0.6, 27, () => { for (const [w, d, x, z] of [[54, 12, 0, 19], [54, 12, 0, -19], [12, 26, 21, 0], [12, 26, -21, 0]]) k.box(w, 17, d, x, 0, z, '#ddd6c8', { style: 1, roof: '#f1ece0' }); k.box(56, 1.2, 14, 0, 17, 19, '#8aa3b8', { solid: false }); });
-  at(775, 1640, -0.62, 32, () => { for (const z of [-14, 14]) { k.box(74, 11, 27, 0, 0, z, '#d9ccb4', { style: 1 }); k.gable(74, 27, 7, 0, 11, z, '#5a7fa8', true, 1.2, '#d9ccb4'); } });
+  at(662, 1664, -0.6, 21, () => { const n = 34, plan = (i: number) => { const t = i / n, w = 34 * Math.sqrt(1 - (t * 0.94) ** 2.6) + 3; return { w, d: 22 - t * 6, x: (34 - w) * -0.22 }; }, per = Array.from({ length: n }, (_, i) => { const p = plan(i); return collect(() => k.box(p.w, 3.7, p.d, p.x, i * 3.65, 0, i % 6 === 5 ? '#d9e4ea' : '#7fa9c9', { style: 2 })); }); k.box(42, 0.35, 27, 0, -0.1, 0, '#c9c0ae'); site(k, { theme: 'office', name: 'The Sail', w: 37, d: 22, h: n * 3.65, fh: 3.65, floors: 28, style: 2, wall: '#7fa9c9', cols: [], per, plan, signY: 3.75 }); });
+  at(720, 1583, 0, 15, () => { k.cyl(13, 13, 44, 0, 0, 0, '#a9b9c4', 26); for (let i = 1; i < 11; i++) k.cyl(13.4, 13.4, 1.1, 0, i * 4, 0, '#5d7f9c', 26, false); k.cyl(10.5, 13.6, 4, 0, 44, 0, '#dcd2bf', 26, false); k.cyl(8, 8, 6, 0, 48, 0, '#8ba4b5', 22, false); k.cyl(0.4, 8.4, 5, 0, 54, 0, '#cbbfa9', 22, false); k.at(0, 0, 16.6, 0, () => { const cols = collect(() => k.box(17, 5.2, 9, 0, 0, 0, '#8fabc2', { style: 2, roof: '#e6dfd2' })); site(k, { theme: 'cafe', name: 'Observatory Café', w: 17, d: 9, h: 5.2, style: 2, wall: '#8fabc2', cols, hall: true, signY: 4.1 }); }); });
+  at(492, 1658, 0.6, 27, () => { for (const [w, d, x, z] of [[54, 12, 0, 19], [54, 12, 0, -19], [12, 26, 21, 0], [12, 26, -21, 0]]) { const cols = collect(() => k.box(w, 17, d, x, 0, z, '#ddd6c8', { style: 1, roof: '#f1ece0' })); if (z === 19) k.at(0, 0, 19, 0, () => site(k, { theme: 'hotel', name: 'Courtyard Hotel', w, d, h: 17, style: 1, wall: '#ddd6c8', cols })); } k.box(56, 1.2, 14, 0, 17, 19, '#8aa3b8', { solid: false }); });
+  at(775, 1640, -0.62, 32, () => { for (const z of [-14, 14]) { const cols = collect(() => k.box(74, 11, 27, 0, 0, z, '#d9ccb4', { style: 1 })); if (z > 0) k.at(0, 0, z, 0, () => site(k, { theme: 'market', w: 74, d: 27, h: 11, style: 1, wall: '#d9ccb4', cols, hall: true, signY: 3.9 })); k.gable(74, 27, 7, 0, 11, z, '#5a7fa8', true, 1.2, '#d9ccb4'); } });
 }

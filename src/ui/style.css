@@ -38,3 +38,17 @@ kbd { font: 600 12px/1 inherit; font-family: inherit; min-width: 20px; padding: 
 .load i::after { content: ''; display: block; height: 100%; width: var(--p, 4%); background: var(--sun); transition: width .25s; }
 @media (max-width: 860px) { .keys { display: none; } .mini canvas { width: 96px; height: 114px; } .mini small { display: none; } .modes button { padding: 10px 12px; } .modes kbd { display: none; } .pin { font-size: 11px !important; padding: 3px 6px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.ask { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 10px 16px 10px 11px; font-weight: 600; font-size: 15px; opacity: 0; transition: opacity .15s; }
+.ask.on { opacity: 1; }
+.ask kbd { background: var(--ink); color: var(--paper); padding: 6px 8px; }
+.fade { position: absolute; inset: 0; background: #0d1a22; opacity: 0; transition: opacity .2s; }
+.fade.on { opacity: 1; }
+.lift { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 18px; display: none; width: 292px; }
+.lift.on { display: block; }
+.lift b { display: block; font-size: 19px; margin-bottom: 12px; }
+.lift div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-height: 52vh; overflow: auto; padding: 3px; }
+#ui .lift button { height: 44px; border-radius: 8px; background: rgba(28, 43, 51, .09); font-weight: 650; font-variant-numeric: tabular-nums; }
+#ui .lift button.wide { grid-column: 1 / -1; }
+#ui .lift button:hover { background: var(--sun); }
+#ui .lift button:disabled { background: var(--ink); color: var(--paper); cursor: default; }
+.lift small { display: block; margin-top: 11px; font-size: 13px; }

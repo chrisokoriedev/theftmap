@@ -28,6 +28,8 @@ function stripTexture(kind: 'road' | 'plain' | 'planks' | 'runway') {
 /** Centreline samples of every road, used to put cars back on tarmac. */
 export const roadPoints: { x: number; z: number; ry: number }[] = [];
 
+export const BOARDWALK: V2[] = [[985, 388], [955, 397], [925, 422], [914, 462], [919, 502], [940, 536], [975, 560], [1020, 572], [1070, 572], [1115, 560], [1150, 542], [1185, 538], [1235, 530], [1287, 508], [1326, 470], [1343, 420], [1345, 370], [1330, 320], [1291, 285], [1240, 267], [1190, 261], [1130, 264], [1080, 284], [1040, 311], [1015, 349], [1006, 378]];
+
 /** Every drivable line with heights, for the traffic graph. */
 export const roadLines: { pts: [number, number, number][]; closed: boolean; w: number }[] = [];
 
@@ -70,8 +72,7 @@ export function buildRoads(kit: Kit): THREE.Group {
   ribbon(run, smooth([[1000, 1166], [1175, 1113]], false, 8), false, 16, ground, 26);
 
   // Resort boardwalk, a closed loop around the lake.
-  const board: V2[] = [[985, 388], [955, 397], [925, 422], [914, 462], [919, 502], [940, 536], [975, 560], [1020, 572], [1070, 572], [1115, 560], [1150, 542], [1185, 538], [1235, 530], [1287, 508], [1326, 470], [1343, 420], [1345, 370], [1330, 320], [1291, 285], [1240, 267], [1190, 261], [1130, 264], [1080, 284], [1040, 311], [1015, 349], [1006, 378]];
-  ribbon(walk, smooth(board, true, 4), true, 11, (x, z) => heightAt(x, z) + 0.12, 8);
+  ribbon(walk, smooth(BOARDWALK, true, 4), true, 11, (x, z) => heightAt(x, z) + 0.12, 8);
 
   for (const b of map.bridges) bridge(kit, b, b.style === 'cable' || b.style === 'flat' ? deckRoad : deckWood);
 

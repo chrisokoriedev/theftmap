@@ -5,7 +5,7 @@ import { coast, PAINT } from '../world/terrain';
 export type Mode = 'drone' | 'walk' | 'drive';
 const KEYS: Record<Mode, [string, string][]> = {
   drone: [['W A S D', 'Fly'], ['Drag', 'Look around'], ['Scroll', 'Zoom to cursor'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['T', 'Top view']],
-  walk: [['W A S D', 'Walk'], ['Mouse', 'Look around'], ['Shift', 'Run'], ['Space', 'Jump'], ['F', 'Get in a car'], ['V', 'First person']],
+  walk: [['W A S D', 'Walk'], ['Mouse', 'Look around'], ['Shift', 'Run'], ['Space', 'Jump'], ['F', 'Get in a car'], ['E', 'Use lifts and ladders'], ['V', 'First person']],
   drive: [['W / S', 'Go / brake'], ['A / D', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Boost'], ['R', 'Back to road'], ['F', 'Get out']],
 };
 
@@ -20,6 +20,9 @@ export class Hud {
       <div class="modes card" role="group" aria-label="How to explore">
         <button data-m="drone"><kbd>1</kbd>Drone</button><button data-m="walk"><kbd>2</kbd>Walk</button><button data-m="drive"><kbd>3</kbd>Drive</button></div>
       <button class="mini card" aria-label="Open the map"><canvas width="336" height="400"></canvas><small>Map (M)</small></button>
+      <div class="ask card"><kbd>E</kbd><span></span></div>
+      <div class="lift card" role="dialog" aria-label="Lift"><b></b><div></div><small>Esc to stay here</small></div>
+      <div class="fade"></div>
       <div class="toast card" role="status"></div>
       <div class="atlas" role="dialog" aria-label="Map"><div class="sheet card"><canvas></canvas></div><button class="close" aria-label="Close map">✕</button></div>
       <div class="load"><b>Theftmap</b><p>Starting</p><i></i></div>`;
@@ -31,6 +34,17 @@ export class Hud {
   ready() { const l = this.q<HTMLElement>('.load'); l.classList.add('off'); setTimeout(() => l.remove(), 650); }
   mode(m: Mode) { this.root.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.m === m))); this.q('.keys').innerHTML = KEYS[m].map(([k, t]) => `<div><kbd>${k}</kbd></div><span>${t}</span>`).join(''); }
   toast(t: string) { const e = this.q<HTMLElement>('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this.timer); this.timer = window.setTimeout(() => e.classList.remove('on'), 3200); }
+
+  private asked = '';
+  ask(t: string) { if (t === this.asked) return; this.asked = t; const e = this.q('.ask'); if (t) e.querySelector('span')!.textContent = t; e.classList.toggle('on', !!t); }
+  /** Run `work` behind a short fade, so loading a place never shows. */
+  fade(work: () => void) { const e = this.q('.fade'); e.classList.add('on'); setTimeout(() => { work(); setTimeout(() => e.classList.remove('on'), 90); }, 230); }
+  liftOpen = false;
+  lift(title: string, stops: { n: number; label: string }[], now: number, go: (n: number) => void) {
+    const e = this.q('.lift'), g = e.querySelector('div')!; e.querySelector('b')!.textContent = title; g.replaceChildren(...[...stops].reverse().map(s => { const b = document.createElement('button'); b.textContent = s.label; b.disabled = s.n === now; if (s.label.length > 2) b.className = 'wide'; b.onclick = () => { this.closeLift(); go(s.n); }; return b; }));
+    e.classList.add('on'); this.liftOpen = true; if (document.pointerLockElement) document.exitPointerLock(); (g.querySelector('button:not(:disabled)') as HTMLElement)?.focus();
+  }
+  closeLift() { this.q('.lift').classList.remove('on'); this.liftOpen = false; (document.activeElement as HTMLElement)?.blur?.(); }
 
   /** Draw the atlas once from the painted ground, then reuse it for the mini-map. */
   buildAtlas(paint: HTMLCanvasElement) {

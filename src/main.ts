@@ -11,6 +11,11 @@ import { Input } from './play/input';
 import { Drone, groundHit } from './play/drone';
 import { Walker } from './play/walker';
 import { Car, ChaseCam, nearestRoad } from './play/car';
+import { loadVehicles } from './play/vehicles';
+import { buildNet } from './play/roadnet';
+import { Traffic, Mover } from './play/traffic';
+import { loadPeople, People } from './play/people';
+import { Interiors, loadFurniture, signBoards, Site } from './world/sites';
 import { Hud, Mode } from './ui/hud';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -25,7 +30,7 @@ const SUN = new THREE.Vector3(-0.56, 0.7, 0.4).normalize();
 const sun = new THREE.DirectionalLight('#fff0d0', 3.3); sun.castShadow = true; sun.shadow.mapSize.set(SHADOW, SHADOW); sun.shadow.normalBias = 0.6; sun.shadow.bias = -0.0004; scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight('#d3e8ff', '#a5a06a', 1.55));
 
-let mode: Mode = 'drone', forest: Forest, drone: Drone, walker: Walker, car: Car, chase: ChaseCam, cars: Car[] = [], boats: L.Boat[] = [], sky: THREE.Mesh, clouds: THREE.Group, input: Input, dpr = Math.min(devicePixelRatio, 1.75);
+let mode: Mode = 'drone', forest: Forest, drone: Drone, walker: Walker, car: Car, chase: ChaseCam, cars: Car[] = [], traffic: Traffic, people: People, places: Interiors, boats: L.Boat[] = [], sky: THREE.Mesh, clouds: THREE.Group, input: Input, dpr = Math.min(devicePixelRatio, 1.75);
 
 function makeSky() {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -51,18 +56,20 @@ function makeClouds() {
 const pause = () => new Promise(r => setTimeout(r, 0));
 async function boot() {
   const step = async (p: number, t: string) => { hud.progress(p, t); await pause(); };
-  await step(0.05, 'Waking the physics'); await initPhysics();
+  await step(0.05, 'Waking the physics'); await initPhysics(); sky = makeSky();
+  const pm = new THREE.PMREMGenerator(renderer), skyScene = new THREE.Scene(); skyScene.add(sky); const env = pm.fromScene(skyScene, 0, 1, 20000).texture; pm.dispose();
+  const models = Promise.all([loadVehicles(env), loadPeople(), loadFurniture()]);
   await step(0.15, 'Raising the coastline'); buildFields(); terrainCollider();
   await step(0.35, 'Painting the ground'); const paint = paintGround(); scene.add(terrainMesh(paint, renderer.capabilities.getMaxAnisotropy())); hud.buildAtlas(paint);
-  scene.add(waterMesh(), (sky = makeSky()), (clouds = makeClouds()));
+  scene.add(waterMesh(), sky, (clouds = makeClouds()));
   await step(0.5, 'Laying roads and bridges'); const kit = new Kit(), mat = kitMaterial(); scene.add(buildRoads(kit));
   await step(0.6, 'Building the village and cities'); buildVillage(kit); buildCities(kit);
-  await step(0.7, 'Placing the landmarks'); scene.add(L.zumaRock(), L.goldenDome(kit), L.stadiums(kit)); L.airport(kit); L.harbours(kit); L.industry(kit); L.resort(kit); L.desertAndCamp(kit); scene.add(kit.build(mat));
+  await step(0.7, 'Placing the landmarks'); scene.add(L.zumaRock(), L.goldenDome(kit), L.stadiums(kit)); L.airport(kit); L.harbours(kit); L.industry(kit); L.resort(kit); L.desertAndCamp(kit); const city = kit.build(mat); scene.add(city, signBoards());
   const b = L.boats(mat); scene.add(b.group); boats = b.list;
   await step(0.82, 'Planting the forests'); forest = new Forest(); scene.add(forest.group);
-  await step(0.94, 'Parking the cars'); world.step(); walker = new Walker(scene);
-  const PARK: [number, number, string][] = [[872, 372, '#d8472f'], [905, 812, '#f0efe9'], [300, 511, '#3f79b5'], [340, 1677, '#e7a52c'], [1000, 1779, '#d8472f'], [700, 1116, '#2f8f6b'], [1300, 1103, '#f0efe9'], [560, 1618, '#26313b'], [50, 1788, '#3f79b5'], [740, 524, '#e7a52c'], [830, 1215, '#d8472f'], [690, 1642, '#f0efe9']];
-  cars = PARK.map(([x, y, c]) => { const p = nearestRoad(wx(x), wz(y)), side = 3.6; return new Car(scene, c, p.x + Math.cos(p.ry) * -side, p.z + Math.sin(p.ry) * side, p.ry); });
+  await step(0.94, 'Waking the city'); await models; world.step(); buildNet(); traffic = new Traffic(110); scene.add(traffic.group); people = new People(); people.update(0.016, camera.position, null); scene.add(people.crowd.mesh, people.indoor.mesh); places = new Interiors(scene, city, mat, people); walker = new Walker(scene);
+  const PARK: [number, number, string][] = [[872, 372, 'sedan-sports'], [905, 812, 'taxi'], [300, 511, 'suv'], [340, 1677, 'hatchback-sports'], [1000, 1779, 'truck'], [700, 1116, 'van'], [1300, 1103, 'suv-luxury'], [560, 1618, 'sedan-sports'], [50, 1788, 'truck-flat'], [740, 524, 'sedan'], [830, 1215, 'hatchback-sports'], [690, 1642, 'suv-luxury']];
+  cars = PARK.map(([x, y, c]) => { const p = nearestRoad(wx(x), wz(y)), side = 8.4; return new Car(scene, c, '#ffffff', p.x + Math.cos(p.ry) * -side, p.z + Math.sin(p.ry) * side, p.ry); });
   car = cars[0]; chase = new ChaseCam(); drone = new Drone(); input = new Input(canvas); resize(); setMode('drone');
   await step(1, 'Ready'); renderer.compile(scene, camera); hud.ready(); renderer.setAnimationLoop(frame);
 }
@@ -85,11 +92,23 @@ function setMode(m: Mode, at?: { x: number; z: number; yaw: number }) {
     else { const r = nearestRoad(p.x, p.z); walker.spawn(r.x, r.z, p.yaw); hud.toast('That was open water, so you start on the nearest road'); }
   }
   if (m === 'drive' && (prev !== 'drive' || at)) {
-    const near = nearestCar(p.x, p.z);
-    if (at || !near || near.d > 14) { const r = nearestRoad(p.x, p.z); car.place(r.x + Math.cos(r.ry) * -3, r.z + Math.sin(r.ry) * 3, r.ry); } else car = near.car;
+    const near = nearestCar(p.x, p.z), rider = prev === 'walk' && !at ? traffic.nearest(p.x, p.z, 6) : null;
+    if (rider && (!near || near.d > 6)) car = take(rider);
+    else if (at || !near || near.d > 14) { const r = nearestRoad(p.x, p.z); car.place(r.x + Math.cos(r.ry) * -3, r.z + Math.sin(r.ry) * 3, r.ry); } else car = near.car;
     walker.hide(); car.enter(); chase.reset(car);
   }
   mode = m; input.lockable = m !== 'drone'; hud.mode(m); if (m !== 'drive') { camera.fov = 55; camera.updateProjectionMatrix(); }
+}
+/** Turn a traffic vehicle into a free one the player can drive or shove. */
+function take(m: Mover) {
+  const c = new Car(scene, m.v.name, m.tint, m.x, m.z, m.ry); c.enter(); c.body.setLinvel({ x: Math.sin(m.ry) * m.speed, y: 0, z: Math.cos(m.ry) * m.speed }, true); traffic.remove(m, camera.position); cars.push(c);
+  if (cars.length > 22) { const spare = cars.filter(o => o !== c && o !== car).sort((a, b) => b.pos.distanceToSquared(c.pos) - a.pos.distanceToSquared(c.pos))[0]; spare.dispose(); cars.splice(cars.indexOf(spare), 1); }
+  return c;
+}
+function crash() { // a hard knock frees the other vehicle so it spins off instead of acting like a wall
+  if (Math.abs(car.speed) < 6) return; const m = traffic.nearest(car.pos.x, car.pos.z, 7); if (!m) return;
+  const h = car.heading(), dx = m.x - car.pos.x, dz = m.z - car.pos.z, f = dx * Math.sin(h) + dz * Math.cos(h), s = dx * Math.cos(h) - dz * Math.sin(h);
+  if (Math.abs(f) < (car.v.l + m.v.l) / 2 + 0.7 && Math.abs(s) < (car.v.w + m.v.w) / 2 + 0.3) take(m).shove();
 }
 function nearestCar(x: number, z: number) { let b: { car: Car; d: number } | null = null; for (const c of cars) { const d = Math.hypot(c.pos.x - x, c.pos.z - z); if (!b || d < b.d) b = { car: c, d }; } return b; }
 
@@ -99,6 +118,15 @@ function goTo(px: number, py: number, name?: string) {
   const yaw = p ? Math.atan2(-(wx(p.look[0]) - x), -(wz(p.look[1]) - z)) : 0;
   if (!p && !dry(x, z)) { hud.toast('That spot is water. Pick somewhere on land'); return; }
   setMode(mode, { x, z, yaw });
+}
+
+function useLift(s: Site, now: number) {
+  hud.lift(s.name, places.stops(s), now, n => hud.fade(() => { const r = places.ride(s, n); world.step(); walker.spawn(r.pos.x, r.pos.z, r.yaw, r.pos.y); }));
+}
+/** What E would do here, if anything. */
+function nearby(): { text: string; go: () => void } | null {
+  if (mode !== 'walk') return null; const p = places.prompt(walker.pos); if (p) return { text: p.text, go: () => useLift(p.site, p.act === 'roof' ? -1 : places.open!.n) };
+  return null;
 }
 
 function resize() { renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -113,16 +141,19 @@ function frame(now: number) {
   if (slow > 1.5 && dpr > 0.65) { dpr = Math.max(0.65, dpr * 0.82); slow = 0; resize(); } else if (quick > 8 && dpr < Math.min(devicePixelRatio, 1.75)) { dpr = Math.min(devicePixelRatio, 1.75, dpr * 1.15); quick = 0; resize(); }
 }
 function tick(dt: number, time: number) {
-  if (input.pressed('KeyM')) hud.atlas(!hud.atlasOpen); if (input.pressed('Escape')) hud.atlas(false);
-  if (!hud.atlasOpen) {
+  if (input.pressed('KeyM')) hud.atlas(!hud.atlasOpen); if (input.pressed('Escape')) { hud.atlas(false); hud.closeLift(); }
+  const use = nearby(); hud.ask(use && !hud.liftOpen ? use.text : ''); if (use && input.pressed('KeyE')) hud.liftOpen ? hud.closeLift() : use.go();
+  if (!hud.atlasOpen && !hud.liftOpen) {
     if (input.pressed('Digit1')) setMode('drone'); if (input.pressed('Digit2')) setMode('walk'); if (input.pressed('Digit3')) setMode('drive');
     if (mode === 'drone' && input.pressed('KeyT')) drone.overview();
     if (mode === 'drive' && input.pressed('KeyR')) { car.toRoad(); chase.reset(car); }
-    if (input.pressed('KeyF')) { if (mode === 'drive') setMode('walk'); else if (mode === 'walk') { const n = nearestCar(walker.pos.x, walker.pos.z); if (n && n.d < 6) setMode('drive'); else hud.toast('No car close enough. Press 3 to bring one here'); } }
+    if (input.pressed('KeyF')) { if (mode === 'drive') setMode('walk'); else if (mode === 'walk') { const n = nearestCar(walker.pos.x, walker.pos.z); if ((n && n.d < 6) || traffic.nearest(walker.pos.x, walker.pos.z, 6)) setMode('drive'); else hud.toast('No car close enough. Press 3 to bring one here'); } }
   }
-  if (mode === 'walk') walker.move(dt, input);
+  if (mode === 'walk' && !hud.liftOpen) walker.move(dt, input); places.update(dt, mode === 'walk' ? walker.pos : null);
   const n = dt > 1 / 45 ? 2 : 1; for (let i = 0; i < n; i++) { for (const c of cars) if (c.update(dt / n, c === car && mode === 'drive' ? input : null)) hud.toast('Pulled your car out of the water'); world.timestep = dt / n; world.step(); }
-  for (const c of cars) c.sync(camera.position);
+  if (mode === 'drive') crash(); for (const c of cars) c.sync(camera.position);
+  const me = mode === 'walk' ? { x: walker.pos.x, z: walker.pos.z, r: 0.5, v: walker.speed, car: false } : mode === 'drive' ? { x: car.pos.x, z: car.pos.z, r: car.v.l / 2, v: Math.abs(car.speed), car: true } : null;
+  traffic.update(dt, mode === 'drone' ? camera.position : mode === 'walk' ? walker.pos : car.pos, me); people.update(dt, camera.position, me);
   if (mode === 'drone') drone.update(dt, input, camera); else if (mode === 'walk') walker.camera(dt, camera); else chase.update(dt, input, car, camera);
 
   waterTime.value = treeTime.value = time;
@@ -146,4 +177,4 @@ function tick(dt: number, time: number) {
 }
 
 boot().catch(e => { console.error(e); hud.progress(1, 'Could not start: ' + (e?.message ?? e)); });
-if (import.meta.env.DEV) (window as any).game = { tick, setMode, goTo, renderer, scene, camera, frame, heightAt, get mode() { return mode; }, get drone() { return drone; }, get walker() { return walker; }, get car() { return car; }, get cars() { return cars; }, get input() { return input; }, get forest() { return forest; }, get dpr() { return dpr; }, wx, wz, world: () => world };
+if (import.meta.env.DEV) (window as any).game = { tick, setMode, goTo, renderer, scene, camera, frame, heightAt, get mode() { return mode; }, get drone() { return drone; }, get walker() { return walker; }, get car() { return car; }, get cars() { return cars; }, get traffic() { return traffic; }, get people() { return people; }, get places() { return places; }, hud, get input() { return input; }, get forest() { return forest; }, get dpr() { return dpr; }, wx, wz, world: () => world };
