@@ -14,7 +14,7 @@ const ROOF: Record<string, string> = { orange: '#d5572b', red: '#bf3b2c', blue: 
 /** Slide a building off the road if its footprint would overlap. */
 export function clearSpot(px: number, py: number, half: number): [number, number] {
   for (let i = 0; i < 14; i++) {
-    const d = road.sample(px, py), need = half + 2.5;
+    const d = road.sample(px, py), need = half + 4.6;
     if (d >= need) break;
     const gx = road.sample(px + 3, py) - road.sample(px - 3, py), gy = road.sample(px, py + 3) - road.sample(px, py - 3), L = Math.hypot(gx, gy) || 1;
     px += (gx / L) * Math.min(3, (need - d) / S + 0.4); py += (gy / L) * Math.min(3, (need - d) / S + 0.4);
@@ -100,7 +100,7 @@ export function tower(k: Kit, w: number, d: number, h: number, kind: string, R: 
   const y = ry, q = top ? 0.5 : 0.8;
   for (let i = 0; i < 3; i++) k.box(2 + R() * 3, 1.4 + R() * 2, 2 + R() * 3, (i - 1) * w * q * 0.3, y, d * q * (0.12 + R() * 0.2), '#a59d92');
   if (h > 85) { k.cyl(0.25, 0.7, h * 0.2, 0, y + 3, -(d * (top ? 0.78 : 1)) / 2 + 2.6, '#8d8780', 6, false); }
-  k.box(4.4, 3.8, 0.5, 0, 0.2, d / 2 + 0.1, '#4a4440', { solid: false }); k.box(5.6, 0.4, 2.6, 0, 4.1, d / 2 + 1.2, dark, { solid: false });
+  k.box(4.4, 3, 0.5, 0, 0.3, d / 2 + 0.1, '#4a4440', { solid: false }); k.box(5.6, 0.4, 2.6, 0, 4.1, d / 2 + 1.2, dark, { solid: false });
 }
 
 export function buildCities(k: Kit) {

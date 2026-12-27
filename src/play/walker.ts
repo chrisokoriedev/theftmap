@@ -10,7 +10,7 @@ const HALF = 0.55, RAD = 0.35, FEET = HALF + RAD;
 
 export class Walker {
   pos = new THREE.Vector3(); yaw = 0; pitch = -0.18; face = 0; dist = 5.2; first = false; speed = 0; swimming = false; grounded = false;
-  private vy = 0; private air = 0; private model = new Hero(); private body; private col; private ctl; private camD = 5.2;
+  private vy = 0; private air = 0; private model = new Hero(); private body; private col; private ctl; private camD = 5.2; private eyeY = 0;
   constructor(scene: THREE.Scene) {
     scene.add(this.model.g); this.model.g.visible = false;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0));
@@ -56,7 +56,8 @@ export class Walker {
     this.model.update(dt);
   }
   camera(dt: number, cam: THREE.PerspectiveCamera) {
-    const head = new THREE.Vector3(this.pos.x, this.pos.y + (this.first ? 1.68 : 1.62), this.pos.z); cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    const head = new THREE.Vector3(this.pos.x, 0, this.pos.z), y = this.pos.y + (this.first ? 1.68 : 1.62); this.eyeY = Math.abs(y - this.eyeY) > 2 ? y : this.eyeY + (y - this.eyeY) * (1 - Math.exp(-dt * 13)); head.y = this.eyeY; // stairs should not shake the view
+    cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     if (this.first) { cam.position.copy(head); return; }
     const back = new THREE.Vector3(0, 0, 1).applyEuler(cam.rotation); this.camD = pull(head, back, this.dist, this.camD, dt, this.col);
     cam.position.copy(head).addScaledVector(back, this.camD); cam.position.y = Math.max(cam.position.y, Math.max(heightAt(cam.position.x, cam.position.z), 0) + 0.35);

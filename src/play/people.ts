@@ -1,5 +1,6 @@
 // People. One animated human (Quaternius, CC0) is baked into a texture so a whole crowd is a single draw call;
 // the player uses the same model with its live skeleton.
+import { KERB } from '../world/streets';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { map, wx, wz, V2, circlePts, smooth, roadLine, rng, GROUND } from '../world/geo';
@@ -83,10 +84,10 @@ type Path = { p: Float32Array; n: number; len: number; closed: boolean; lift: nu
 export type Person = { path: number; s: number; dir: number; off: number; v: number; x: number; y: number; z: number; ry: number; dx: number; dz: number; scare: number; ph: number; size: number; look: Look; clip: Clip; run: number };
 
 export class People {
-  crowd!: CrowdMesh; indoor = new CrowdMesh(150, false); list: Person[] = []; private guests = new Set<Person>(); private paths: Path[] = []; private R = rng(57); shown = 0;
+  crowd!: CrowdMesh; indoor = new CrowdMesh(150, false); list: Person[] = []; private guests = new Set<Person>(); private actors = new Set<Person>(); private paths: Path[] = []; private R = rng(57); shown = 0;
   /** Add someone who belongs to a loaded place: an office, a stadium, a ship. */
-  guest(o: Partial<Person>) { const p = this.make(o); if (o.look) p.look = o.look; this.guests.add(p); return p; }
-  dismiss(l: Person[]) { for (const p of l) this.guests.delete(p); }
+  guest(o: Partial<Person>, outdoors = false) { const p = this.make(o); (outdoors ? this.actors : this.guests).add(p); return p; }
+  dismiss(l: Person[]) { for (const p of l) { this.guests.delete(p); this.actors.delete(p); } }
 
   constructor() {
     this.indoor.mesh.receiveShadow = false;
@@ -94,13 +95,14 @@ export class People {
       const q: number[] = [], n = l.length; let len = 0; for (let i = 0; i < n; i++) { const a = l[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = l[closed ? (i + 1) % n : Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; q.push(wx(l[i][0]) - ((b[1] - a[1]) / L) * side, wz(l[i][1]) + ((b[0] - a[0]) / L) * side); if (i) len += Math.hypot(q[i * 2] - q[i * 2 - 2], q[i * 2 + 1] - q[i * 2 - 1]); }
       if (closed) len += Math.hypot(q[0] - q[n * 2 - 2], q[1] - q[n * 2 - 1]); this.paths.push({ p: new Float32Array(q), n, len, closed, lift }); weight.push(len * share);
     };
-    const city = /^(ring|spoke|lagos-(avenue|west|east)|park-road)/; for (const r of map.roads) if (city.test(r.id)) { const l = roadLine(r); for (const s of [-1, 1]) path(l.pts, l.closed, s * (r.w / 2 + 2.6), r.id === 'park-road' ? 0.5 : 1.7); }
+    const city = /^(ring|spoke|lagos-(avenue|west|east)|park-road)/; for (const r of map.roads) if (city.test(r.id)) { const l = roadLine(r); for (const s of [-1, 1]) path(l.pts, l.closed, s * (r.w / 2 + 2), r.id === 'park-road' ? 0.5 : 1.7, KERB); }
     for (const t of map.tracks) path(smooth(t.pts, false, 4), false, 0, 1); path(smooth(BOARDWALK, true, 4), true, 0, 1.3, 0.13);
     path(circlePts(893, 730, 38, 40), true, 0, 5); path(circlePts(893, 730, 55, 48), true, 0, 2); path(circlePts(268, 440, 47, 40), true, 0, 3);
     for (const st of map.stadiums) path(Array.from({ length: 48 }, (_, i) => [st.at[0] + Math.cos((i / 48) * 6.283) * (st.r[0] + 9), st.at[1] + Math.sin((i / 48) * 6.283) * (st.r[1] + 9)] as V2), true, 0, 1.6);
     path([[1010, 1052], [1100, 1052]], false, 0, 9); path([[960, 1796], [1230, 1796]], false, 0, 2); path([[430, 1640], [560, 1735], [640, 1775]], false, 0, 1.5); path([[1330, 1690], [1440, 1690]], false, 0, 1);
     const sum = weight.reduce((a, b) => a + b, 0);
     for (let i = 0; i < 760; i++) { let r = this.R() * sum, k = 0; while ((r -= weight[k]) > 0 && k < weight.length - 1) k++; const jog = this.R() < 0.07; this.list.push(this.make({ path: k, s: this.R() * this.paths[k].len, dir: this.R() < 0.5 ? 1 : -1, off: (this.R() - 0.5) * 2.2, v: jog ? 3.4 : 1.15 + this.R() * 0.5, clip: jog ? 'run' : 'walk' })); }
+    for (let i = 0; i < 46; i++) { const a = this.R() * 6.283, r = 6 + this.R() * 20, x = wx(893) + Math.sin(a) * r, z = wz(730) + Math.cos(a) * r; this.list.push(this.make({ path: -1, x, z, y: GROUND + 1.22, ry: a + Math.PI + (this.R() - 0.5), clip: 'idle' })); } // visitors under the golden dome
     // Standing groups: two to four people facing each other, and dock hands at work.
     const spots: [number, number, number, Clip][] = [[893, 775, 14, 'idle'], [870, 760, 10, 'idle'], [916, 762, 10, 'idle'], [500, 1700, 9, 'idle'], [560, 1650, 9, 'idle'], [352, 1826, 12, 'idle'], [704, 1800, 9, 'idle'], [1055, 1052, 18, 'idle'], [285, 480, 9, 'idle'], [232, 445, 6, 'idle'], [712, 640, 7, 'idle'], [224, 838, 8, 'idle'], [298, 960, 8, 'idle'], [150, 843, 6, 'work'], [1040, 1814, 9, 'work'], [1120, 1826, 9, 'work'], [1190, 1816, 8, 'work'], [930, 1180, 8, 'work'], [1400, 1660, 9, 'work'], [1450, 1700, 6, 'work'], [190, 745, 5, 'work'], [334, 890, 5, 'work'], [190, 1140, 6, 'work'], [1300, 760, 7, 'idle'], [1120, 566, 8, 'idle'], [775, 1672, 9, 'idle']];
     for (const [px, py, n, clip] of spots) for (let i = 0; i < n; ) { const gx = px + (this.R() - 0.5) * 34, gy = py + (this.R() - 0.5) * 22, m = clip === 'work' ? 1 : 2 + ((this.R() * 3) | 0); if (coast.sample(gx, gy) < 8 || footprints.some(f => Math.hypot(f[0] - gx, f[1] - gy) < f[2])) { i++; continue; } for (let j = 0; j < m; j++, i++) { const a = (j / m) * 6.283 + this.R() * 0.5, x = wx(gx) + Math.sin(a) * 0.85, z = wz(gy) + Math.cos(a) * 0.85; this.list.push(this.make({ path: -1, x, z, y: heightAt(x, z), ry: a + Math.PI, clip })); } }
@@ -109,7 +111,7 @@ export class People {
 
   /** `threat` is a moving car or the player; people keep clear of it. */
   update(dt: number, eye: THREE.Vector3, threat: { x: number; z: number; v: number; car: boolean } | null) {
-    this.crowd ??= new CrowdMesh(520); const c = this.crowd; c.begin(); this.shown = 0;
+    this.crowd ??= new CrowdMesh(640); const c = this.crowd; c.begin(); this.shown = 0;
     for (const q of this.list) {
       if (q.path >= 0 && q.scare <= 0) { const P = this.paths[q.path]; q.s += q.v * q.dir * dt; if (P.closed) q.s = (q.s + P.len) % P.len; else if (q.s < 0 || q.s > P.len) { q.dir *= -1; q.s = Math.min(P.len, Math.max(0, q.s)); } }
       const far = (q.x - eye.x) ** 2 + (q.z - eye.z) ** 2 + (eye.y - q.y) ** 2; if (q.path >= 0 && (far < 420 ** 2 || Math.random() < 0.05)) this.place(q);
@@ -119,6 +121,7 @@ export class People {
       if (q.scare > 0) { q.scare -= dt; clip = 'run'; if (threat) ry = Math.atan2(px - threat.x, pz - threat.z); } else { const l = Math.hypot(q.dx, q.dz); if (l > 0.02) { const b = Math.min(1, (1.3 * dt) / l); q.dx -= q.dx * b; q.dz -= q.dz * b; if (l > 0.6) { clip = 'walk'; ry = Math.atan2(-q.dx, -q.dz); } } }
       px = q.x + q.dx; pz = q.z + q.dz; const y = q.dx || q.dz ? Math.max(q.y, heightAt(px, pz)) : q.y; q.ph = (q.ph + (dt / clipSeconds(clip)) * (clip === 'walk' ? q.v ? q.v / 1.35 : 1 : 1)) % 1; c.add(px, y, pz, ry, clip, q.ph, q.size, q.look); this.shown++;
     }
+    for (const q of this.actors) { q.ph = (q.ph + (dt * (q.run || 1)) / clipSeconds(q.clip)) % 1; c.add(q.x, q.y, q.z, q.ry, q.clip, q.ph, q.size, q.look); }
     c.end(); const g = this.indoor; g.begin(); for (const q of this.guests) { q.ph = (q.ph + dt / clipSeconds(q.clip)) % 1; let ry = q.ry; if (q.clip === 'idle' && threat && !threat.car) { const rx = threat.x - q.x, rz = threat.z - q.z; if (rx * rx + rz * rz < 6) ry = Math.atan2(rx, rz); } g.add(q.x, q.y, q.z, ry, q.clip, q.ph, q.size, q.look); } g.end();
   }
   private place(q: Person) {

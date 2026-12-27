@@ -4,6 +4,8 @@ import { map, S, wx, wz, V2, GROUND, roadLine, smooth, rng } from './geo';
 import { heightAt } from './terrain';
 import { solidMesh, solidBox } from './physics';
 import { Kit } from './kit';
+import { JUNCTIONS } from './streets';
+import { weather } from './detail';
 
 function stripTexture(kind: 'road' | 'plain' | 'planks' | 'runway') {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
@@ -51,12 +53,12 @@ function ribbon(s: Strip, pts: V2[], closed: boolean, w: number, y: (x: number, 
   }
 }
 
-function stripMesh(s: Strip, tex: THREE.Texture, lift: number) {
+function stripMesh(s: Strip, tex: THREE.Texture, lift: number, wood = false) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(s.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(s.uv, 2));
   g.setIndex(s.idx); g.computeVertexNormals();
   const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (N.getY(i) < 0) N.setXYZ(i, -N.getX(i), -N.getY(i), -N.getZ(i));
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift * 2 }));
+  const m = new THREE.Mesh(g, weather(new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -lift, polygonOffsetUnits: -lift * 2 }), wood ? 'dGround' : 'dBuilt', wood ? 'g' : 'r', 2.8, wood ? 0.35 : 0.9));
   m.receiveShadow = true;
   return m;
 }
@@ -65,9 +67,8 @@ export function buildRoads(kit: Kit): THREE.Group {
   const g = new THREE.Group(), road = strip(), patch = strip(), run = strip(), walk = strip(), deckRoad = strip(), deckWood = strip();
   const ground = (x: number, z: number) => Math.max(heightAt(x, z), GROUND) + 0.07;
   for (const r of map.roads) { const l = roadLine(r); ribbon(road, l.pts, l.closed, r.w, ground, 13, true); roadLines.push({ pts: l.pts.map(p => [wx(p[0]), ground(wx(p[0]), wz(p[1])), wz(p[1])]), closed: l.closed, w: r.w }); }
-  // Plain tarmac over junctions hides crossing lane lines.
-  for (const [x, y, k] of [[873, 530, 9], [893, 655, 9], [867, 892, 9], [885, 804, 8], [740, 733, 8], [818, 731, 8], [968, 730, 8], [1066, 733, 8], [883, 571, 9], [855, 1110, 10], [500, 1718, 9], [583, 1585, 9], [50, 1787, 8], [838, 1146, 8], [620, 1534, 8], [650, 1535, 6]] as number[][])
-    ribbon(patch, [[x - k, y], [x, y], [x + k, y]], false, k * 2 * S * 0.62, ground, 13);
+  // Round tarmac aprons over junctions hide crossing lane lines.
+  for (const [x, y, k] of JUNCTIONS) { const cx = wx(x), cz = wz(y), r = k * S * 0.95, o = patch.pos.length / 3, n = 30; patch.pos.push(cx, ground(cx, cz), cz); patch.uv.push(0.5, 0.5); for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, px = cx + Math.cos(a) * r, pz = cz + Math.sin(a) * r; patch.pos.push(px, ground(px, pz), pz); patch.uv.push(0.5 + Math.cos(a) * 0.45, 0.5 + Math.sin(a) * 0.45); if (i) patch.idx.push(o, o + i + 1, o + i); } }
   ribbon(run, smooth([[896, 1071], [1222, 1071]], false, 8), false, 21, ground, 26);
   ribbon(run, smooth([[1000, 1166], [1175, 1113]], false, 8), false, 16, ground, 26);
 
@@ -76,8 +77,8 @@ export function buildRoads(kit: Kit): THREE.Group {
 
   for (const b of map.bridges) bridge(kit, b, b.style === 'cable' || b.style === 'flat' ? deckRoad : deckWood);
 
-  g.add(stripMesh(road, stripTexture('road'), 2), stripMesh(patch, stripTexture('plain'), 4), stripMesh(run, stripTexture('runway'), 3), stripMesh(walk, stripTexture('planks'), 2));
-  for (const [s, t] of [[deckRoad, 'road'], [deckWood, 'planks']] as [Strip, 'road' | 'planks'][]) { const m = stripMesh(s, stripTexture(t), 1); m.castShadow = true; g.add(m); }
+  g.add(stripMesh(road, stripTexture('road'), 2), stripMesh(patch, stripTexture('plain'), 4), stripMesh(run, stripTexture('runway'), 3), stripMesh(walk, stripTexture('planks'), 2, true));
+  for (const [s, t] of [[deckRoad, 'road'], [deckWood, 'planks']] as [Strip, 'road' | 'planks'][]) { const m = stripMesh(s, stripTexture(t), 1, t === 'planks'); m.castShadow = true; g.add(m); }
 
   for (const f of [[[893, 268], [893, 512]], [[897, 517], [938, 517]], [[392, 499], [462, 500]], [[578, 499], [640, 504], [720, 511]], [[852, 905], [852, 1040], [845, 1092], [700, 1104], [636, 1110]], [[879, 895], [879, 1000]], [[1246, 1092], [1300, 1090], [1400, 1094], [1493, 1117]], [[146, 606], [205, 606]], [[240, 606], [288, 606]], [[305, 606], [382, 606], [382, 762], [438, 765]], [[384, 858], [438, 858]], [[384, 858], [384, 960]]] as V2[][]) fence(kit, f);
   return g;

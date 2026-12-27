@@ -1,0 +1,2 @@
+ground.jpg and built.jpg are grey-scale detail maps packed from Poly Haven textures (https://polyhaven.com), CC0 1.0:
+Leafy Grass, Sandy Gravel 02, Concrete Pavement, Asphalt 04, Painted Plaster Wall, Worn Corrugated Iron.

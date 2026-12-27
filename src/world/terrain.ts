@@ -1,8 +1,11 @@
 // Turns the traced outlines into land: distance fields -> heights -> mesh, painted ground and collider.
+import { detail } from './detail';
 import * as THREE from 'three';
+import { Water } from 'three/examples/jsm/objects/Water.js';
 import { RAPIER, world } from './physics';
+import { SURFACE_GLSL, surfaceUniforms } from './surfaces';
 import {
-  map, S, wx, wz, toPx, toPy, GROUND, V2, FX0, FY0, FSTEP, FW, FH, Field, raster, distance, blur, shape, trace, smooth, roadLine,
+  map, S, wx, wz, toPx, toPy, GROUND, V2, FX0, FY0, FSTEP, FW, FH, CX, CY, Field, raster, distance, blur, shape, trace, smooth, roadLine,
   smoothstep, clamp, lerp, noise, fbm, rng,
 } from './geo';
 
@@ -109,44 +112,46 @@ export function paintGround(): HTMLCanvasElement {
   const c = cv.getContext('2d')!, R = rng(4);
   c.setTransform(PAINT, 0, 0, PAINT, -FX0 * PAINT, -FY0 * PAINT);
   c.lineJoin = c.lineCap = 'round';
-  c.fillStyle = '#d9bf8c'; c.fillRect(FX0, FY0, W, H);
+  c.fillStyle = '#e8cd98'; c.fillRect(FX0, FY0, W, H);
   const soft = (b: number, f: () => void) => { c.save(); c.filter = `blur(${b * PAINT}px)`; f(); c.restore(); };
 
-  soft(2.5, () => { c.fillStyle = '#93b64a'; for (const g of map.land) { shape(c, g); c.fill(); c.strokeStyle = '#d9bf8c'; c.lineWidth = 11; c.stroke(); } });
+  soft(2.5, () => { c.fillStyle = '#a0b25e'; for (const g of map.land) { shape(c, g); c.fill(); c.strokeStyle = '#e8cd98'; c.lineWidth = 11; c.stroke(); } });
   // Broad light and dark patches so open grass is not one flat colour.
   soft(16, () => {
     for (let i = 0; i < 420; i++) {
       const x = R() * 1500, y = R() * 2000;
       if (coast.sample(x, y) < 25) continue;
-      c.fillStyle = R() < 0.5 ? 'rgba(176,200,92,.38)' : 'rgba(104,150,58,.34)';
+      c.fillStyle = R() < 0.5 ? 'rgba(184,198,108,.36)' : 'rgba(116,148,76,.36)';
       c.beginPath(); c.ellipse(x, y, 20 + R() * 45, 14 + R() * 26, R() * 3, 0, 7); c.fill();
     }
   });
-  soft(18, () => { c.fillStyle = '#e2bf83'; for (const p of map.sand) { shape(c, { pts: p }); c.fill(); } });
-  soft(7, () => { c.fillStyle = 'rgba(70,112,42,.75)'; for (const f of map.forests) { shape(c, f); c.fill(); } });
-  for (const g of map.marsh) { shape(c, g); c.fillStyle = '#6d9a3b'; c.fill(); c.strokeStyle = '#4e7a33'; c.lineWidth = 5; c.stroke(); }
-  for (const e of map.islets) { shape(c, { ellipse: e }); c.fillStyle = '#8fb54a'; c.fill(); c.strokeStyle = '#d9bf8c'; c.lineWidth = 5; c.stroke(); }
+  soft(18, () => { c.fillStyle = '#f1cd96'; for (const p of map.sand) { shape(c, { pts: p }); c.fill(); } });
+  soft(7, () => { c.fillStyle = 'rgba(70,98,46,.78)'; for (const f of map.forests) { shape(c, f); c.fill(); } });
+  for (const g of map.marsh) { shape(c, g); c.fillStyle = '#718a50'; c.fill(); c.strokeStyle = '#526f3c'; c.lineWidth = 5; c.stroke(); }
+  for (const e of map.islets) { shape(c, { ellipse: e }); c.fillStyle = '#9cb05a'; c.fill(); c.strokeStyle = '#e8cd98'; c.lineWidth = 5; c.stroke(); }
   for (const g of map.lakes) { soft(2, () => { shape(c, g); c.strokeStyle = g.id === 'oasis' ? '#7fa648' : '#cdb780'; c.lineWidth = 9; c.stroke(); }); }
 
   // City paving.
   soft(1.5, () => {
-    c.fillStyle = '#b9b39a'; c.beginPath(); c.arc(903, 733, 158, 0, 7); c.fill();
-    c.fillStyle = '#9dbb5c'; c.beginPath(); c.arc(893, 730, 70, 0, 7); c.fill();
+    c.fillStyle = '#99ad58'; c.beginPath(); c.arc(903, 733, 158, 0, 7); c.fill();
+    c.fillStyle = '#a3b761'; c.beginPath(); c.arc(893, 730, 70, 0, 7); c.fill();
     c.fillStyle = '#dccba4'; c.beginPath(); c.arc(893, 730, 46, 0, 7); c.fill();
-    c.fillStyle = '#b8b09a';
+    c.fillStyle = '#d9b98c'; trace(c, smooth([[455, 1752], [500, 1745], [540, 1772], [590, 1790], [628, 1806], [618, 1822], [560, 1806], [500, 1784], [468, 1800], [452, 1790]] as V2[], true), true); c.fill();
+    c.fillStyle = 'rgba(152,166,88,.8)';
     trace(c, smooth([[430, 1590], [505, 1520], [560, 1545], [625, 1545], [740, 1560], [815, 1625], [845, 1690], [830, 1745], [790, 1720], [720, 1690], [660, 1680], [640, 1760], [665, 1850], [610, 1862], [520, 1800], [480, 1730], [410, 1672], [330, 1660], [300, 1655], [360, 1625]] as V2[], true), true); c.fill();
   });
 
   // Village plots, gardens and lanes.
   soft(1, () => { c.fillStyle = '#dcb983'; c.fillRect(145, 604, 236, 586); });
-  for (const [x0, x1] of PLOT_X) for (const [y0, y1] of PLOT_Y) { c.fillStyle = R() < 0.5 ? '#8fb24b' : '#9aba52'; c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, 4); c.fill(); }
+  for (const [x0, x1] of PLOT_X) for (const [y0, y1] of PLOT_Y) { c.fillStyle = R() < 0.5 ? '#96ab55' : '#a2b660'; c.beginPath(); c.roundRect(x0, y0, x1 - x0, y1 - y0, 4); c.fill(); }
   for (const [x, y, w, h] of map.gardens) {
     c.fillStyle = '#7c5a3a'; c.fillRect(x - w / 2, y - h / 2, w, h);
     c.fillStyle = '#5f8f36'; for (let k = y - h / 2 + 2; k < y + h / 2 - 1; k += 4.5) c.fillRect(x - w / 2 + 1.5, k, w - 3, 2);
   }
   for (const [x, y] of map.village) { c.fillStyle = '#d8b480'; c.fillRect(x - 2.5, y + 5, 5, 46); }
 
-  for (const p of map.paved) { trace(c, p.pts, true); c.fillStyle = p.color; c.fill(); c.strokeStyle = 'rgba(80,70,66,.35)'; c.lineWidth = 1.2; c.stroke(); }
+  for (const p of map.paved) { trace(c, p.pts, true); c.fillStyle = p.color; c.fill(); c.fillStyle = 'rgba(255,232,216,.24)'; c.fill(); c.strokeStyle = 'rgba(80,70,66,.35)'; c.lineWidth = 1.2; c.stroke(); }
+  trace(c, [[1388, 1752], [1428, 1772], [1414, 1782], [1392, 1770]], true); c.fillStyle = '#bcaea5'; c.fill(); // apron to the slipway
   c.strokeStyle = 'rgba(90,80,76,.22)'; c.lineWidth = 0.4;
   for (let x = 890; x < 1236; x += 12) { c.beginPath(); c.moveTo(x, 1006); c.lineTo(x, 1221); c.stroke(); }
   for (let y = 1012; y < 1221; y += 12) { c.beginPath(); c.moveTo(882, y); c.lineTo(1236, y); c.stroke(); }
@@ -161,12 +166,14 @@ export function paintGround(): HTMLCanvasElement {
 export function terrainMesh(paint: HTMLCanvasElement, maxAniso: number): THREE.Group {
   const tex = new THREE.CanvasTexture(paint);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso; tex.generateMipmaps = true;
-  const mat = new THREE.MeshLambertMaterial({ map: tex });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.97, metalness: 0, envMapIntensity: 0.3 });
   mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, detail, surfaceUniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vWN = normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; varying vec3 vWN;
+    s.fragmentShader = SURFACE_GLSL + s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vW; varying vec3 vWN; uniform sampler2D dGround;
       float gh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); }
       float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -174,6 +181,22 @@ export function terrainMesh(paint: HTMLCanvasElement, maxAniso: number): THREE.G
       float near_ = 1.0 - smoothstep(60.0, 420.0, distance(vW, cameraPosition));
       float g = gn(vW.xz*0.35)*0.5 + gn(vW.xz*2.1)*0.3 + gn(vW.xz*7.0)*0.2;
       diffuseColor.rgb *= mix(1.0, 0.78 + 0.44*g, 0.35 + 0.65*near_);
+      { float cl = 1.0 - smoothstep(18.0, 240.0, distance(vW, cameraPosition)); float gr = smoothstep(0.0, 0.05, diffuseColor.g - diffuseColor.r); vec3 da = texture2D(dGround, vW.xz/3.4).rgb, db = texture2D(dGround, vW.zx/19.0).rgb; float dt = mix(da.g*1.25 + db.g*0.75, da.r*1.15 + db.r*0.85, gr); diffuseColor.rgb *= mix(1.0, dt, cl*0.85); }
+      // Photographed grass, sand and paving close up, picked from the painted colour.
+      {
+        float nearP = 1.0 - smoothstep(60.0, 460.0, distance(vW, cameraPosition));
+        float midP = 1.0 - smoothstep(420.0, 1500.0, distance(vW, cameraPosition));
+        float grn = smoothstep(0.015, 0.09, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.92);
+        float warmP = smoothstep(0.02, 0.12, diffuseColor.r - diffuseColor.b) * (1.0 - grn);
+        float satP = (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(diffuseColor.g, 0.05);
+        float pavP = (1.0 - smoothstep(0.12, 0.32, satP)) * (1.0 - smoothstep(0.0, 0.08, grn));
+        vec3 phG = photo(vW.xz * 0.21, 7.0);
+        vec3 phS = photo(vW.zx * 0.17 + 3.0, 6.0);
+        vec3 phP = photo(vW.xz * 0.30, 5.0);
+        vec3 phM = mix(mix(phS, phG, grn), phP, clamp(pavP, 0.0, 1.0));
+        phM = mix(vec3(1.0), phM, 0.55 + 0.45 * grn + 0.25 * warmP);
+        diffuseColor.rgb *= mix(vec3(1.0), phM, clamp(0.88 * max(nearP, midP * 0.55), 0.0, 1.0));
+      }
       // Bare rock on steep high ground, snow on the peaks.
       float hi = smoothstep(14.0, 34.0, vW.y + 10.0*gn(vW.xz*0.06));
       float steep = 1.0 - smoothstep(0.72, 0.93, wn.y);
@@ -214,46 +237,54 @@ export function terrainMesh(paint: HTMLCanvasElement, maxAniso: number): THREE.G
 // ---------------------------------------------------------------- water
 
 export const waterTime = { value: 0 };
-export function waterMesh(): THREE.Mesh {
+/** Real-time reflective sea: the three.js Water mirror, tinted by shore distance so shallow water turns turquoise with foam. */
+export function waterMesh(sunDir: THREE.Vector3): THREE.Mesh {
   // Distance to shore packed into a texture drives depth colour and foam.
   const d = new Uint8Array(FW * FH);
   for (let i = 0; i < d.length; i++) d[i] = clamp(-coast.d[i] * 2 + 20, 0, 255);
   const tex = new THREE.DataTexture(d, FW, FH, THREE.RedFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
-  const mat = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#9fb8c4', shininess: 160, transparent: true });
-  mat.onBeforeCompile = s => {
-    s.uniforms.shore = { value: tex }; s.uniforms.uT = waterTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D shore; uniform float uT; varying vec3 vW;
-      float wh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); }
-      float wn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y); }
-      float wave(vec2 p){ return wn2(p*0.09+vec2(uT*0.12,uT*0.05))*0.6 + wn2(p*0.31-vec2(uT*0.2,-uT*0.16))*0.28 + wn2(p*0.9+uT*0.35)*0.12; }`)
-      .replace('#include <color_fragment>', `
-      vec2 suv = (vW.xz/${S.toFixed(3)} + vec2(${(map.size[0] / 2 - FX0).toFixed(1)}, ${(map.size[1] / 2 - FY0).toFixed(1)})) / vec2(${(FW * FSTEP).toFixed(1)}, ${(FH * FSTEP).toFixed(1)});
-      float inMap = step(0.0,suv.x)*step(suv.x,1.0)*step(0.0,suv.y)*step(suv.y,1.0);
-      float dist = mix(118.0, (texture2D(shore, clamp(suv,0.,1.)).r*255.0 - 20.0)*0.5, inMap);
-      float far_ = distance(vW, cameraPosition);
-      float detail = 1.0 - smoothstep(150.0, 1400.0, far_);
-      float big = wn2(vW.xz*0.006 + uT*0.01);
-      vec3 shallow = vec3(0.17,0.50,0.58), mid = vec3(0.055,0.26,0.44), deep = vec3(0.022,0.105,0.25);
-      vec3 wc = mix(shallow, mid, smoothstep(2.0, 38.0, dist));
-      wc = mix(wc, deep, smoothstep(34.0, 116.0, dist + big*26.0 - 13.0));
-      wc *= 0.9 + 0.2*mix(0.5, wave(vW.xz), detail);
-      float wob = wn2(vW.xz*0.05 + uT*0.05)*7.0;
-      float band = dist + wob - 3.0;
-      float line = smoothstep(1.3, 0.0, abs(band - 5.0 - 2.2*sin(uT*0.5))) * step(0.42, wn2(vW.xz*0.03+3.0));
-      float edge = smoothstep(2.6, 0.2, dist + wob*0.25);
-      wc = mix(wc, vec3(0.86,0.94,0.96), clamp(line*0.65 + edge*0.55, 0.0, 0.9));
-      diffuseColor.rgb = wc;
-      diffuseColor.a = mix(0.62, 1.0, smoothstep(0.0, 22.0, dist));`)
-      .replace('#include <specularmap_fragment>', 'float specularStrength = 0.42 - 0.4*smoothstep(30.0, 600.0, far_);')
-      .replace('#include <normal_fragment_maps>', `
-      { vec2 e = vec2(0.6, 0.0); float h0 = wave(vW.xz);
-        vec3 nn = normalize(vec3(h0 - wave(vW.xz+e.xy), 0.55, h0 - wave(vW.xz+e.yx)));
-        nn = normalize(mix(vec3(0.,1.,0.), nn, 0.25 + 0.75*(1.0 - smoothstep(80.0, 900.0, distance(vW, cameraPosition)))));
-        normal = normalize((viewMatrix*vec4(nn,0.)).xyz); }`);
+  const normals = new THREE.TextureLoader().load('/textures/waternormals.jpg');
+  normals.wrapS = normals.wrapT = THREE.RepeatWrapping; normals.anisotropy = 8;
+  const water = new Water(new THREE.PlaneGeometry(24000, 24000, 24, 24), {
+    textureWidth: 512, textureHeight: 512, waterNormals: normals, sunDirection: sunDir.clone(),
+    sunColor: 0xfff0d2, waterColor: 0x0e5f70, distortionScale: 3.4, fog: true, alpha: 1.0,
+  });
+  water.rotation.x = -Math.PI / 2; water.position.y = 0; water.renderOrder = 1; water.name = 'Sea';
+  const m = water.material as THREE.ShaderMaterial;
+  m.depthWrite = false; m.uniforms.size.value = 2.4; m.uniforms.time = waterTime;
+  Object.assign(m.uniforms, {
+    shore: { value: tex }, uMapS: { value: S }, uMapO: { value: new THREE.Vector2(CX - FX0, CY - FY0) }, uMapD: { value: new THREE.Vector2(FW * FSTEP, FH * FSTEP) },
+  });
+  const swap = (a: string, b: string) => { if (!m.fragmentShader.includes(a)) console.warn('Water shader changed:', a); else m.fragmentShader = m.fragmentShader.replace(a, b); };
+  swap('uniform vec3 waterColor;', 'uniform vec3 waterColor;\nuniform sampler2D shore; uniform float uMapS; uniform vec2 uMapO; uniform vec2 uMapD;');
+  swap('void main() {', `
+  float wh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); }
+  float wn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y); }
+  void main() {`);
+  swap('float reflectance = 0.02 + 0.98 * ( oneMinusTheta2 * oneMinusTheta2 * oneMinusTheta );', 'float reflectance = 0.05 + 0.95 * ( oneMinusTheta2 * oneMinusTheta2 * oneMinusTheta );');
+  swap('vec4 noise = getNoise( worldPosition.xz * size );', `vec4 noise = getNoise( worldPosition.xz * size );
+      vec2 wq = worldPosition.xz;
+      vec2 suv = (wq / uMapS + uMapO) / uMapD;
+      float inMap = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
+      float shoreDist = mix(140.0, (texture2D(shore, clamp(suv, 0.0, 1.0)).r * 255.0 - 20.0) * 0.5, inMap);`);
+  swap('vec3 albedo = mix( ( diffuseLight * 0.3 + scatter ) * shadowMask, reflectionSample + specularLight * shadowMask, reflectance );', `vec3 albedo = mix( ( diffuseLight * 0.06 + scatter * 1.6 ) * shadowMask, min(reflectionSample, vec3(3.0)) + specularLight * shadowMask * 0.7, reflectance );
+      float shoal = 1.0 - smoothstep(2.0, 46.0, shoreDist);
+      float wob = wn2(wq * 0.045 + vec2(time * 0.06, -time * 0.04)) * 7.0;
+      float foamBand = smoothstep(2.4, 0.0, abs(shoreDist + wob - 5.5 - 2.0 * sin(time * 0.8 + wq.x * 0.02))) * (1.0 - smoothstep(12.0, 34.0, shoreDist));
+      float foamEdge = 1.0 - smoothstep(0.0, 3.2, shoreDist);
+      float lace = wn2(wq * 0.19 + vec2(time * 0.16, -time * 0.11)) * 0.6 + wn2(wq * 0.55 + time * 0.21) * 0.4;
+      float foam = clamp((foamBand * (0.3 + 0.7 * lace) + foamEdge) * (1.0 - smoothstep(90.0, 700.0, distance(cameraPosition, worldPosition.xyz))), 0.0, 1.0);
+      vec3 tide = mix(vec3(0.10, 0.44, 0.46), vec3(0.028, 0.19, 0.34), smoothstep(4.0, 70.0, shoreDist));
+      albedo = mix(albedo, tide + albedo * 0.45, shoal * 0.62);
+      vec3 outgoingLight = mix(albedo, vec3(0.88, 0.95, 0.95), foam * 0.78);`);
+  // Render the mirror pass only when the view has moved: big saving with shadows and post effects on.
+  const reflect = water.onBeforeRender.bind(water) as (...a: any[]) => void;
+  let lastT = -1e9; const lastP = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion();
+  (water as any).onBeforeRender = function (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, ...rest: any[]) {
+    const now = performance.now();
+    if (now - lastT < 90 && lastP.distanceToSquared(camera.position) < 12 && lastQ.angleTo(camera.quaternion) < 0.025 && !renderer.shadowMap.needsUpdate) return;
+    reflect(renderer, scene, camera as any, ...rest);
+    lastP.copy(camera.position); lastQ.copy(camera.quaternion); lastT = now;
   };
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000).rotateX(-Math.PI / 2), mat);
-  m.receiveShadow = true; m.renderOrder = 1;
-  return m;
+  return water;
 }

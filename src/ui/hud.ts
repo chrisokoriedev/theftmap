@@ -3,10 +3,11 @@ import { map, FX0, FY0, clamp, smooth, trace, wx, wz, toPx, toPy } from '../worl
 import { coast, PAINT } from '../world/terrain';
 
 export type Mode = 'drone' | 'walk' | 'drive';
-const KEYS: Record<Mode, [string, string][]> = {
+const KEYS: Record<Mode | 'boat', [string, string][]> = {
   drone: [['W A S D', 'Fly'], ['Drag', 'Look around'], ['Scroll', 'Zoom to cursor'], ['Space / C', 'Up / down'], ['Shift', 'Faster'], ['T', 'Top view']],
-  walk: [['W A S D', 'Walk'], ['Mouse', 'Look around'], ['Shift', 'Run'], ['Space', 'Jump'], ['F', 'Get in a car'], ['E', 'Use lifts and ladders'], ['V', 'First person']],
-  drive: [['W / S', 'Go / brake'], ['A / D', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Boost'], ['R', 'Back to road'], ['F', 'Get out']],
+  walk: [['W A S D', 'Walk'], ['Mouse', 'Look around'], ['Shift', 'Run'], ['Space', 'Jump'], ['F', 'Take a car or boat'], ['E', 'Use lifts and ladders'], ['V', 'First person']],
+  boat: [['W / S', 'Go / reverse'], ['A / D', 'Steer'], ['Shift', 'Boost'], ['E', 'Climb a ship’s ladder'], ['F', 'Step off']],
+  drive: [['W / S', 'Go / brake'], ['A / D', 'Steer'], ['Space', 'Handbrake'], ['Shift', 'Boost'], ['H', 'Horn'], ['R', 'Back to road'], ['F', 'Get out'], ['N', 'Sound on / off']],
 };
 
 export class Hud {
@@ -20,6 +21,7 @@ export class Hud {
       <div class="modes card" role="group" aria-label="How to explore">
         <button data-m="drone"><kbd>1</kbd>Drone</button><button data-m="walk"><kbd>2</kbd>Walk</button><button data-m="drive"><kbd>3</kbd>Drive</button></div>
       <button class="mini card" aria-label="Open the map"><canvas width="336" height="400"></canvas><small>Map (M)</small></button>
+      <div class="score card"><span></span><b></b><span></span><i></i></div>
       <div class="ask card"><kbd>E</kbd><span></span></div>
       <div class="lift card" role="dialog" aria-label="Lift"><b></b><div></div><small>Esc to stay here</small></div>
       <div class="fade"></div>
@@ -32,9 +34,11 @@ export class Hud {
   private q<T extends Element>(s: string) { return this.root.querySelector(s) as T; }
   progress(p: number, text: string) { const l = this.q<HTMLElement>('.load'); l.querySelector('p')!.textContent = text; l.querySelector('i')!.style.setProperty('--p', p * 100 + '%'); }
   ready() { const l = this.q<HTMLElement>('.load'); l.classList.add('off'); setTimeout(() => l.remove(), 650); }
-  mode(m: Mode) { this.root.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.m === m))); this.q('.keys').innerHTML = KEYS[m].map(([k, t]) => `<div><kbd>${k}</kbd></div><span>${t}</span>`).join(''); }
+  mode(m: Mode, boat = false) { this.root.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.m === m))); this.q('.keys').innerHTML = KEYS[boat ? 'boat' : m].map(([k, t]) => `<div><kbd>${k}</kbd></div><span>${t}</span>`).join(''); }
   toast(t: string) { const e = this.q<HTMLElement>('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this.timer); this.timer = window.setTimeout(() => e.classList.remove('on'), 3200); }
 
+  private scored = '';
+  score(s: { home: string; away: string; a: number; b: number; min: number; goal: boolean } | null) { const k = s ? Object.values(s).join() : ''; if (k === this.scored) return; this.scored = k; const e = this.q('.score'); e.classList.toggle('on', !!s); e.classList.toggle('goal', !!s?.goal); if (!s) return; const [h, a] = e.querySelectorAll('span'); h.textContent = s.home; a.textContent = s.away; e.querySelector('b')!.textContent = `${s.a} – ${s.b}`; e.querySelector('i')!.textContent = s.goal ? 'Goal!' : `${s.min}'`; }
   private asked = '';
   ask(t: string) { if (t === this.asked) return; this.asked = t; const e = this.q('.ask'); if (t) e.querySelector('span')!.textContent = t; e.classList.toggle('on', !!t); }
   /** Run `work` behind a short fade, so loading a place never shows. */

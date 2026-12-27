@@ -52,3 +52,9 @@ kbd { font: 600 12px/1 inherit; font-family: inherit; min-width: 20px; padding: 
 #ui .lift button:hover { background: var(--sun); }
 #ui .lift button:disabled { background: var(--ink); color: var(--paper); cursor: default; }
 .lift small { display: block; margin-top: 11px; font-size: 13px; }
+.score { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: none; align-items: center; gap: 13px; padding: 9px 16px; font-weight: 600; font-size: 15px; white-space: nowrap; }
+.score.on { display: flex; }
+.score b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.score i { font-style: normal; font-weight: 700; padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--paper); min-width: 40px; text-align: center; }
+.score.goal i { background: var(--sun); color: var(--ink); }
+.score.on ~ .toast { top: 74px; }
